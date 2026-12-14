@@ -14,5 +14,6 @@
 
 # proxyjail-cli
 - [ ] cli standards (flags, logging, ...)
+- [ ] clap
 - [ ] cicd
 - [ ] packaging

@@ -11,3 +11,4 @@ ebpf = ["dep:proxyjail-ebpf", "proxyjail-ebpf/libbpf"]
 proxyjail-core = { path = "../../crates/proxyjail-core" }
 proxyjail-runtime = { path = "../../crates/proxyjail-runtime" }
 proxyjail-ebpf = { path = "../../crates/proxyjail-ebpf", optional = true }
+clap = { version = "4.6.10", features = ["derive"] }
