@@ -1,8 +1,10 @@
-use std::path::PathBuf;
+use std::{ffi::OsString, path::PathBuf};
 use clap::{Parser, Subcommand};
 
-#[derive(Parser)]
-#[command(version, about, long_about = None)]
+use crate::subcommands::{attach::AttachArgs, run::RunArgs};
+
+#[derive(Parser, Debug)]
+#[command(name = "proxyjail", version, about, long_about=None, arg_required_else_help = true)]
 pub struct Cli {
     /// Sets a custom config file
     #[arg(short, long, value_name = "FILE")]
@@ -16,12 +18,33 @@ pub struct Cli {
     command: Option<Commands>,
 }
 
-#[derive(Subcommand)]
+
+#[derive(Subcommand, Debug)]
 enum Commands {
-    /// does testing things
-    Test {
-        /// lists test values
-        #[arg(short, long)]
-        list: bool,
-    },
+    /// Attach to an existing process or namespace
+    Attach(AttachArgs),
+
+    /// Run a command (also the default when no subcommand is given)
+    Run(RunArgs),
+
+    /// Start the daemon
+    Daemon,
+}
+
+pub fn get_cli() -> Cli {
+    let mut argv: Vec<OsString> = std::env::args_os().collect();
+
+    // Keep help/version and explicit subcommands at the top level.
+    let first = argv.get(1).and_then(|s| s.to_str());
+    let explicit = matches!(
+        first,
+        Some("attach" | "run" | "daemon" | "help" | "--help" | "-h" | "--version")
+    );
+
+    // Otherwise, treat the arguments as `run` arguments.
+    if argv.len() > 1 && !explicit {
+        argv.insert(1, OsString::from("run"));
+    }
+
+    Cli::parse_from(argv)
 }

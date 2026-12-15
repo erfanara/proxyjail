@@ -11,12 +11,13 @@ use proxyjail_runtime::std_runtime::{self, StdRuntimeConfig};
 #[cfg(feature = "ebpf")]
 use std::{path::PathBuf, thread};
 
+
 mod cli;
-use cli::Cli;
-use clap::Parser;
+use crate::cli::get_cli;
+mod subcommands;
 
 fn main() -> io::Result<()> {
-    let cli = Cli::parse();
+    let cli = get_cli();
 
     let (event_tx, event_rx) = mpsc::channel::<EbpfEvent>();
 

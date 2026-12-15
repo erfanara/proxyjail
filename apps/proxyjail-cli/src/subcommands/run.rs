@@ -1,0 +1,19 @@
+use clap::Parser;
+use std::ffi::OsString;
+
+#[derive(Parser, Debug)]
+pub struct RunArgs {
+    /// Proxy to use; repeat to form a chain
+    #[arg(short = 'x', long = "proxy", action = clap::ArgAction::Append)]
+    proxy: Vec<String>,
+
+    /// Program and its arguments
+    #[arg(
+        value_name = "COMMAND",
+        required = true,
+        num_args = 1..,
+        trailing_var_arg = true,
+        allow_hyphen_values = true
+    )]
+    command: Vec<OsString>,
+}
