@@ -8,19 +8,19 @@ use crate::subcommands::{attach::AttachArgs, run::RunArgs};
 pub struct Cli {
     /// Sets a custom config file
     #[arg(short, long, value_name = "FILE")]
-    config: Option<PathBuf>,
+   pub config: Option<PathBuf>,
 
     /// Turn debugging information on
     #[arg(short, long, action = clap::ArgAction::Count)]
-    debug: u8,
+    pub debug: u8,
 
     #[command(subcommand)]
-    command: Option<Commands>,
+    pub command: Option<Commands>,
 }
 
 
 #[derive(Subcommand, Debug)]
-enum Commands {
+pub enum Commands {
     /// Attach to an existing process or namespace
     Attach(AttachArgs),
 

@@ -5,7 +5,7 @@ use std::ffi::OsString;
 pub struct RunArgs {
     /// Proxy to use; repeat to form a chain
     #[arg(short = 'x', long = "proxy", action = clap::ArgAction::Append)]
-    proxy: Vec<String>,
+    pub proxy: Vec<String>,
 
     /// Program and its arguments
     #[arg(
@@ -15,5 +15,5 @@ pub struct RunArgs {
         trailing_var_arg = true,
         allow_hyphen_values = true
     )]
-    command: Vec<OsString>,
+    pub command: Vec<OsString>,
 }
