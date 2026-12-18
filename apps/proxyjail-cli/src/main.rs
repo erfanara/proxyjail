@@ -1,11 +1,12 @@
 use std::io;
 
 mod cli;
+mod subcommands;
+
 use crate::{
     cli::{Commands, get_cli},
     subcommands::attach::attach,
 };
-mod subcommands;
 
 fn main() -> io::Result<()> {
     let cli = get_cli();

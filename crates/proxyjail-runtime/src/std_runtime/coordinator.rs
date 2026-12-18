@@ -13,8 +13,9 @@ use proxyjail_core::{
 
 use super::{
     config::StdRuntimeConfig,
-    connection,
+    connection::dispatch,
     message::RuntimeMessage,
+    proxy::{ProxyChain},
 };
 
 pub(super) fn run(
@@ -100,7 +101,10 @@ fn handle_outcome(
         }
 
         CorrelationOutcome::Matched(matched) => {
-            connection::dispatch(matched, config.connect_timeout)?;
+            let chain = ProxyChain::new(config.proxies.clone())
+                .with_options(config.proxy_options.clone());
+
+            dispatch(matched, config.connect_timeout, &chain)?;
         }
     }
 

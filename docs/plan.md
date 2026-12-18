@@ -17,3 +17,12 @@
 - [ ] clap
 - [ ] cicd
 - [ ] packaging
+
+# socks5/http proxy
+- udp support
+- other args for proxy in cli (clap)
+- 
+
+--- 
+- proxy chaining
+- 

@@ -4,6 +4,7 @@ mod coordinator;
 mod event_forwarder;
 mod listener;
 mod message;
+pub mod proxy;
 mod relay;
 
 pub use config::StdRuntimeConfig;
