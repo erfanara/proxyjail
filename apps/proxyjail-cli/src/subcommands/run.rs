@@ -8,6 +8,7 @@ pub struct RunArgs {
     pub proxy: Vec<String>,
 
     /// Program and its arguments
+    // TODO(plan): Launch and supervise the program with the runtime attached.
     #[arg(
         value_name = "COMMAND",
         required = true,

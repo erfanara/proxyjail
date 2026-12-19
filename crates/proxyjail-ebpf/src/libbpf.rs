@@ -1,5 +1,4 @@
 use std::{
-    convert::TryInto,
     fs::File,
     net::{Ipv4Addr, SocketAddr, SocketAddrV4},
     os::fd::AsRawFd,
@@ -113,18 +112,16 @@ pub fn run(config: EbpfConfig, event_tx: Sender<EbpfEvent>) -> Result<()> {
 /// The source endpoint must be the endpoint visible to the proxy listener,
 /// such that it matches `TcpStream::peer_addr()` exactly.
 fn parse_event(data: &[u8]) -> Option<EbpfEvent> {
-    if data.len() < EVENT_SIZE {
-        return None;
-    }
+    let raw: &[u8; EVENT_SIZE] = data.get(..EVENT_SIZE)?.try_into().ok()?;
 
-    let pid_tgid = u64::from_ne_bytes(data[0..8].try_into().ok()?);
+    let pid_tgid = u64::from_ne_bytes(raw[0..8].try_into().ok()?);
 
-    let client_ip = Ipv4Addr::from(<[u8; 4]>::try_from(&data[8..12]).ok()?);
-    let client_port = u16::from_be_bytes(data[12..14].try_into().ok()?);
+    let client_ip = Ipv4Addr::new(raw[8], raw[9], raw[10], raw[11]);
+    let client_port = u16::from_be_bytes([raw[12], raw[13]]);
 
     // Bytes 14..16 are ABI padding.
-    let original_ip = Ipv4Addr::from(<[u8; 4]>::try_from(&data[16..20]).ok()?);
-    let original_port = u16::from_be_bytes(data[20..22].try_into().ok()?);
+    let original_ip = Ipv4Addr::new(raw[16], raw[17], raw[18], raw[19]);
+    let original_port = u16::from_be_bytes([raw[20], raw[21]]);
 
     Some(EbpfEvent {
         pid_tgid,

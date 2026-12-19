@@ -15,7 +15,6 @@ pub enum PendingSide {
 pub struct MatchedConnection<C> {
     pub event: EbpfEvent,
     pub stream: C,
-    pub peer_addr: SocketAddr,
 }
 
 pub enum CorrelationOutcome<C> {
@@ -34,61 +33,73 @@ pub enum CorrelationOutcome<C> {
     },
 }
 
-struct Pending<T> {
-    value: T,
-    since: Instant,
+enum Pending<C> {
+    Event {
+        event: EbpfEvent,
+        since: Instant,
+    },
+    Connection {
+        stream: C,
+        since: Instant,
+    },
 }
 
 pub struct Correlator<C> {
-    pending_events: HashMap<SocketAddr, Pending<EbpfEvent>>,
-    pending_connections: HashMap<SocketAddr, Pending<C>>,
+    pending: HashMap<SocketAddr, Pending<C>>,
 }
 
 impl<C> Default for Correlator<C> {
     fn default() -> Self {
         Self {
-            pending_events: HashMap::new(),
-            pending_connections: HashMap::new(),
+            pending: HashMap::new(),
         }
     }
 }
 
 #[derive(Debug, Default)]
 pub struct ExpiredItems {
-    pub events: Vec<SocketAddr>,
-    pub connections: Vec<SocketAddr>,
+    pub items: Vec<(SocketAddr, PendingSide)>,
 }
 
 impl<C> Correlator<C> {
     pub fn on_event(&mut self, event: EbpfEvent) -> CorrelationOutcome<C> {
         let key = event.client;
 
-        if let Some(pending) = self.pending_connections.remove(&key) {
-            return CorrelationOutcome::Matched(MatchedConnection {
-                event,
-                stream: pending.value,
-                peer_addr: key,
-            });
-        }
+        match self.pending.remove(&key) {
+            Some(Pending::Connection { stream, .. }) => {
+                CorrelationOutcome::Matched(MatchedConnection { event, stream })
+            }
 
-        if self.pending_events.contains_key(&key) {
-            return CorrelationOutcome::Duplicate {
-                key,
-                side: PendingSide::EbpfEvent,
-            };
-        }
+            Some(Pending::Event { event: existing, since }) => {
+                // Keep the first pending event; drop the duplicate.
+                self.pending.insert(
+                    key,
+                    Pending::Event {
+                        event: existing,
+                        since,
+                    },
+                );
 
-        self.pending_events.insert(
-            key,
-            Pending {
-                value: event,
-                since: Instant::now(),
-            },
-        );
+                CorrelationOutcome::Duplicate {
+                    key,
+                    side: PendingSide::EbpfEvent,
+                }
+            }
 
-        CorrelationOutcome::Pending {
-            key,
-            side: PendingSide::EbpfEvent,
+            None => {
+                self.pending.insert(
+                    key,
+                    Pending::Event {
+                        event,
+                        since: Instant::now(),
+                    },
+                );
+
+                CorrelationOutcome::Pending {
+                    key,
+                    side: PendingSide::EbpfEvent,
+                }
+            }
         }
     }
 
@@ -97,33 +108,45 @@ impl<C> Correlator<C> {
         stream: C,
         peer_addr: SocketAddr,
     ) -> CorrelationOutcome<C> {
-        if let Some(pending) = self.pending_events.remove(&peer_addr) {
-            return CorrelationOutcome::Matched(MatchedConnection {
-                event: pending.value,
-                stream,
-                peer_addr,
-            });
-        }
+        match self.pending.remove(&peer_addr) {
+            Some(Pending::Event { event, .. }) => {
+                CorrelationOutcome::Matched(MatchedConnection { event, stream })
+            }
 
-        if self.pending_connections.contains_key(&peer_addr) {
-            // `stream` is dropped here, closing the duplicate connection.
-            return CorrelationOutcome::Duplicate {
-                key: peer_addr,
-                side: PendingSide::TcpConnection,
-            };
-        }
+            Some(Pending::Connection {
+                stream: existing,
+                since,
+            }) => {
+                // Keep the first pending connection; `stream` is dropped here,
+                // closing the duplicate connection.
+                self.pending.insert(
+                    peer_addr,
+                    Pending::Connection {
+                        stream: existing,
+                        since,
+                    },
+                );
 
-        self.pending_connections.insert(
-            peer_addr,
-            Pending {
-                value: stream,
-                since: Instant::now(),
-            },
-        );
+                CorrelationOutcome::Duplicate {
+                    key: peer_addr,
+                    side: PendingSide::TcpConnection,
+                }
+            }
 
-        CorrelationOutcome::Pending {
-            key: peer_addr,
-            side: PendingSide::TcpConnection,
+            None => {
+                self.pending.insert(
+                    peer_addr,
+                    Pending::Connection {
+                        stream,
+                        since: Instant::now(),
+                    },
+                );
+
+                CorrelationOutcome::Pending {
+                    key: peer_addr,
+                    side: PendingSide::TcpConnection,
+                }
+            }
         }
     }
 
@@ -132,29 +155,21 @@ impl<C> Correlator<C> {
     pub fn expire(&mut self, now: Instant, ttl: Duration) -> ExpiredItems {
         let mut expired = ExpiredItems::default();
 
-        self.pending_events.retain(|key, pending| {
-            let keep = now.duration_since(pending.since) < ttl;
-            if !keep {
-                expired.events.push(*key);
-            }
-            keep
-        });
+        self.pending.retain(|key, pending| {
+            let (since, side) = match pending {
+                Pending::Event { since, .. } => (*since, PendingSide::EbpfEvent),
+                Pending::Connection { since, .. } => {
+                    (*since, PendingSide::TcpConnection)
+                }
+            };
 
-        self.pending_connections.retain(|key, pending| {
-            let keep = now.duration_since(pending.since) < ttl;
+            let keep = now.duration_since(since) < ttl;
             if !keep {
-                expired.connections.push(*key);
+                expired.items.push((*key, side));
             }
             keep
         });
 
         expired
-    }
-
-    pub fn pending_counts(&self) -> (usize, usize) {
-        (
-            self.pending_events.len(),
-            self.pending_connections.len(),
-        )
     }
 }

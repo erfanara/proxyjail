@@ -1,15 +1,13 @@
 use clap::Args;
 
-use std::{io, net::SocketAddr, sync::mpsc, time::Duration};
+use std::{io, sync::mpsc};
 
 use proxyjail_core::EbpfEvent;
 use proxyjail_runtime::std_runtime::{self, StdRuntimeConfig};
-use proxyjail_runtime::std_runtime::proxy::{Proxy, ProxyOptions};
-
-use std::{path::PathBuf, thread};
 
 #[derive(Args, Debug)]
 pub struct AttachArgs {
+    // TODO(plan): Wire CLI proxy arguments into the runtime config.
     #[arg(short = 'x', long = "proxy", action = clap::ArgAction::Append)]
     pub proxy: Vec<String>,
 
@@ -33,12 +31,15 @@ pub struct AttachTarget {
     cgroup: Option<String>,
 }
 
+// TODO(plan): Implement PID-based attachment.
 fn attach_to_pid(_pid: u32, _proxy: Vec<String>) -> io::Result<()> {
     Ok(())
 }
+// TODO(plan): Implement container-based attachment (Docker/Podman resolver).
 fn attach_to_container(_container: String, _proxy: Vec<String>) -> io::Result<()> {
     Ok(())
 }
+// TODO(plan): Implement network-namespace-based attachment.
 fn attach_to_netns(_netns: String, _proxy: Vec<String>) -> io::Result<()> {
     Ok(())
 }
@@ -46,29 +47,28 @@ fn attach_to_netns(_netns: String, _proxy: Vec<String>) -> io::Result<()> {
 fn attach_to_cgroup(_cgroup: String, _proxy: Vec<String>) -> io::Result<()> {
     let (event_tx, event_rx) = mpsc::channel::<EbpfEvent>();
 
-    let cgroup_path = PathBuf::from(_cgroup);
-    let ebpf_config = proxyjail_ebpf::EbpfConfig {
-        cgroup_path,
-        ..proxyjail_ebpf::EbpfConfig::default()
-    };
+    #[cfg(feature = "ebpf")]
+    {
+        let cgroup_path = std::path::PathBuf::from(_cgroup);
+        let ebpf_config = proxyjail_ebpf::EbpfConfig {
+            cgroup_path,
+            ..proxyjail_ebpf::EbpfConfig::default()
+        };
 
-    thread::Builder::new()
-        .name("proxyjail-ebpf-poller".into())
-        .spawn(move || {
-            if let Err(err) = proxyjail_ebpf::run(ebpf_config, event_tx) {
-                eprintln!("eBPF poller failed: {err:#}");
-            }
-        })?;
-    let config = StdRuntimeConfig {
-        listen_addr: SocketAddr::from(([127, 0, 0, 1], 10000)),
-        connect_timeout: Duration::from_secs(5),
-        pending_timeout: Duration::from_secs(10),
-        cleanup_interval: Duration::from_millis(250),
-        proxies: vec![Proxy::new(SocketAddr::from(([127, 0, 0, 1], 2080)))],
-        proxy_options: ProxyOptions::default(),
-    };
+        std::thread::Builder::new()
+            .name("proxyjail-ebpf-poller".into())
+            .spawn(move || {
+                if let Err(err) = proxyjail_ebpf::run(ebpf_config, event_tx) {
+                    eprintln!("eBPF poller failed: {err:#}");
+                }
+            })?;
+    }
 
-    std_runtime::run(config, event_rx)
+    // Without the `ebpf` feature, keep the channel alive but produce no events.
+    #[cfg(not(feature = "ebpf"))]
+    let _event_tx = event_tx;
+
+    std_runtime::run(StdRuntimeConfig::default(), event_rx)
 }
 
 pub fn attach(args: AttachArgs) -> io::Result<()> {

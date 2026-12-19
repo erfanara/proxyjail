@@ -23,7 +23,7 @@ fn main() -> io::Result<()> {
         }
         Commands::Attach(args) => attach(args),
         Commands::Daemon => {
-            // Start the daemon here.
+            // TODO(plan): Start the daemon / watch-label capture here.
             Ok(())
         }
     }

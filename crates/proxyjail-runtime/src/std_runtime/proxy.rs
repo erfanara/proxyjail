@@ -62,6 +62,8 @@ impl ProxyOptions {
 /// A proxy chain: list of proxies that traffic is routed through in order.
 ///
 /// Chaining is not implemented yet; [`connect`] uses only the first entry.
+// TODO(plan): Implement multi-hop proxy chaining; `connect` currently uses
+// only the first proxy.
 #[derive(Debug, Clone)]
 pub struct ProxyChain {
     /// Ordered list of proxies.
@@ -74,6 +76,8 @@ impl ProxyChain {
     /// Create a chain from proxy address strings (`host:port`).
     ///
     /// Entries that fail to parse are silently skipped.
+    // TODO(plan): Wire CLI proxy arguments through this once CLI proxy parsing
+    // and validation are implemented.
     pub fn from_addrs(addrs: &[String]) -> Self {
         let proxies = addrs
             .iter()
@@ -101,6 +105,8 @@ impl ProxyChain {
 /// * No proxies -> direct connection.
 /// * One or more proxies -> connect through the first proxy only.
 pub fn connect(chain: &ProxyChain, target: SocketAddr) -> io::Result<TcpStream> {
+    // TODO(plan): Chain through all configured proxies instead of only the
+    // first one.
     match chain.proxies.first() {
         Some(proxy) => connect_through_proxy(proxy, target, &chain.options),
         None => TcpStream::connect_timeout(&target, chain.options.connect_timeout),

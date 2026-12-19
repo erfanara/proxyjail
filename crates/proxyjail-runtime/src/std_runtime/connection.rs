@@ -1,27 +1,21 @@
-use std::{
-    io,
-    net::TcpStream,
-    thread,
-    time::Duration,
-};
+use std::{io, net::TcpStream, thread};
 
 use proxyjail_core::MatchedConnection;
 
 use super::proxy::ProxyChain;
 use super::relay;
 
-/// Connect through the configured proxy and set up the synchronous relay.
+/// Connect through the configured proxy chain and set up the synchronous relay.
 pub(super) fn dispatch(
     matched: MatchedConnection<TcpStream>,
-    connect_timeout: Duration,
     chain: &ProxyChain,
 ) -> io::Result<()> {
-    let peer_addr = matched.peer_addr;
+    let peer_addr = matched.event.client;
     let destination = matched.event.original_destination;
     let pid_tgid = matched.event.pid_tgid;
 
     // Clone the chain so the reference doesn't escape the spawn closure.
-    let chain_clone = chain.clone();
+    let chain = chain.clone();
 
     thread::Builder::new()
         .name(format!("proxyjail-connection-{peer_addr}"))
@@ -29,7 +23,7 @@ pub(super) fn dispatch(
             println!(
                 "Matched client {peer_addr} (pid/tgid={pid_tgid}); \
                  connecting to {destination} through {}",
-                chain_clone
+                chain
                     .proxies
                     .iter()
                     .map(|p| p.addr.to_string())
@@ -37,12 +31,7 @@ pub(super) fn dispatch(
                     .join(", ")
             );
 
-            let mut options = chain_clone.options.clone();
-            options.set_connect_timeout(connect_timeout);
-            let connect_chain =
-                ProxyChain::new(chain_clone.proxies.clone()).with_options(options);
-
-            let result = super::proxy::connect(&connect_chain, destination)
+            let result = super::proxy::connect(&chain, destination)
                 .and_then(|upstream| relay::relay(matched.stream, upstream));
 
             if let Err(err) = result {

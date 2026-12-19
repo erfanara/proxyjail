@@ -15,7 +15,6 @@ use super::{
     config::StdRuntimeConfig,
     connection::dispatch,
     message::RuntimeMessage,
-    proxy::{ProxyChain},
 };
 
 pub(super) fn run(
@@ -23,6 +22,7 @@ pub(super) fn run(
     rx: Receiver<RuntimeMessage>,
 ) -> io::Result<()> {
     let mut correlator: Correlator<TcpStream> = Correlator::default();
+    let mut last_cleanup = Instant::now();
 
     loop {
         match rx.recv_timeout(config.cleanup_interval) {
@@ -53,22 +53,30 @@ pub(super) fn run(
             }
         }
 
-        // Expire unmatched observations.
-        let expired = correlator.expire(
-            Instant::now(),
-            config.pending_timeout,
-        );
-
-        for key in expired.events {
-            eprintln!(
-                "Timed out waiting for TCP connection matching eBPF event: {key}"
+        // Expire unmatched observations at the configured cleanup interval.
+        if last_cleanup.elapsed() >= config.cleanup_interval {
+            let expired = correlator.expire(
+                Instant::now(),
+                config.pending_timeout,
             );
-        }
 
-        for key in expired.connections {
-            eprintln!(
-                "Timed out waiting for eBPF event matching TCP connection: {key}"
-            );
+            for (key, side) in expired.items {
+                match side {
+                    PendingSide::EbpfEvent => {
+                        eprintln!(
+                            "Timed out waiting for TCP connection matching eBPF event: {key}"
+                        );
+                    }
+
+                    PendingSide::TcpConnection => {
+                        eprintln!(
+                            "Timed out waiting for eBPF event matching TCP connection: {key}"
+                        );
+                    }
+                }
+            }
+
+            last_cleanup = Instant::now();
         }
     }
 }
@@ -101,10 +109,7 @@ fn handle_outcome(
         }
 
         CorrelationOutcome::Matched(matched) => {
-            let chain = ProxyChain::new(config.proxies.clone())
-                .with_options(config.proxy_options.clone());
-
-            dispatch(matched, config.connect_timeout, &chain)?;
+            dispatch(matched, &config.chain)?;
         }
     }
 

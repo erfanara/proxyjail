@@ -7,10 +7,12 @@ use crate::subcommands::{attach::AttachArgs, run::RunArgs};
 #[command(name = "proxyjail", version, about, long_about=None, arg_required_else_help = true)]
 pub struct Cli {
     /// Sets a custom config file
+    // TODO(plan): Load configuration from the supplied file.
     #[arg(short, long, value_name = "FILE")]
    pub config: Option<PathBuf>,
 
     /// Turn debugging information on
+    // TODO(plan): Use the debug level to configure logging output.
     #[arg(short, long, action = clap::ArgAction::Count)]
     pub debug: u8,
 
