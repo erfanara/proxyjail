@@ -1,29 +1,27 @@
-//! SOCKS5 proxy abstraction used by the runtime.
+//! HTTP proxy abstraction used by the runtime.
 //!
-//! Provides a small API for connecting through a (possibly chained) set of
-//! SOCKS5 proxies, for both TCP and UDP.
+//! Supports connecting through an HTTP `CONNECT` proxy. The [`ProxyChain`]
+//! structures are kept for future proxy implementations and chaining support,
+//! but currently only the first proxy in the chain is used.
 
 use std::{
-    net::SocketAddr,
+    io::{self, Read, Write},
+    net::{SocketAddr, TcpStream},
     time::Duration,
 };
 
-use fast_socks5::client::{Config, Socks5Stream, Socks5Datagram};
-use fast_socks5::{AuthenticationMethod, Socks5Command};
-use fast_socks5::util::target_addr::{TargetAddr, ToTargetAddr};
-
-/// A single SOCKS5 proxy definition: address plus optional credentials.
+/// A single proxy definition: address plus optional credentials.
 #[derive(Debug, Clone)]
-pub struct Socks5Proxy {
-    /// Address of the SOCKS5 server.
+pub struct Proxy {
+    /// Address of the HTTP proxy server.
     pub addr: SocketAddr,
-    /// Username for password auth, if the proxy requires it.
+    /// Username for Basic proxy authentication, if required.
     pub username: Option<String>,
-    /// Password for password auth, if the proxy requires it.
+    /// Password for Basic proxy authentication, if required.
     pub password: Option<String>,
 }
 
-impl Socks5Proxy {
+impl Proxy {
     /// Create an unauthenticated proxy entry.
     pub fn new(addr: SocketAddr) -> Self {
         Self {
@@ -39,43 +37,18 @@ impl Socks5Proxy {
         self.password = Some(password);
         self
     }
-
-    /// Return the credentials if this proxy requires password auth.
-    pub(crate) fn auth(&self) -> Option<AuthenticationMethod> {
-        match (&self.username, &self.password) {
-            (Some(username), Some(password)) => Some(AuthenticationMethod::Password {
-                username: username.clone(),
-                password: password.clone(),
-            }),
-            _ => None,
-        }
-    }
-
-    /// Clone this proxy with credentials attached (mutating in place).
-    pub fn clone_with_auth(&self, username: &str, password: &str) -> Self {
-        Self {
-            addr: self.addr,
-            username: Some(username.to_string()),
-            password: Some(password.to_string()),
-        }
-    }
 }
 
-/// Options shared by every connection attempt through a proxy chain.
+/// Options shared by every connection attempt through a proxy.
 #[derive(Debug, Clone)]
 pub struct ProxyOptions {
     /// Timeout for establishing the TCP connection to a proxy.
     pub connect_timeout: Duration,
-    /// Skip the auth negotiation round-trip (server must support it too).
-    pub skip_auth: bool,
 }
 
 impl Default for ProxyOptions {
     fn default() -> Self {
-        Self {
-            connect_timeout: Duration::from_secs(5),
-            skip_auth: false,
-        }
+        Self { connect_timeout: Duration::from_secs(5) }
     }
 }
 
@@ -84,34 +57,15 @@ impl ProxyOptions {
         self.connect_timeout = timeout;
         self
     }
-
-    pub fn client_config(&self) -> Config {
-        let mut config = Config::default();
-        config.set_connect_timeout(self.connect_timeout);
-        if self.skip_auth {
-            config.set_skip_auth(true);
-        }
-        config
-    }
-}
-
-fn socks_err(err: fast_socks5::SocksError) -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::Other, err.to_string())
 }
 
 /// A proxy chain: list of proxies that traffic is routed through in order.
 ///
-/// For `connect`/`connect_with_password`, the chain is walked left to right:
-/// the client connects to `chain[0]`, asks it to connect to `chain[1]`, and
-/// so on; the final destination is reached through the last proxy.
-///
-/// For `bind`/`bind_with_password` (UDP associate), the TCP control channel
-/// is walked through all proxies until the last one, which issues the UDP
-/// associate.
+/// Chaining is not implemented yet; [`connect`] uses only the first entry.
 #[derive(Debug, Clone)]
 pub struct ProxyChain {
     /// Ordered list of proxies.
-    pub proxies: Vec<Socks5Proxy>,
+    pub proxies: Vec<Proxy>,
     /// Shared options (timeouts, auth toggles).
     pub options: ProxyOptions,
 }
@@ -124,18 +78,15 @@ impl ProxyChain {
         let proxies = addrs
             .iter()
             .filter_map(|s| s.parse::<SocketAddr>().ok())
-            .map(Socks5Proxy::new)
+            .map(Proxy::new)
             .collect();
 
         Self::new(proxies)
     }
 
     /// Create a chain from proxy definitions.
-    pub fn new(proxies: Vec<Socks5Proxy>) -> Self {
-        Self {
-            proxies,
-            options: ProxyOptions::default(),
-        }
+    pub fn new(proxies: Vec<Proxy>) -> Self {
+        Self { proxies, options: ProxyOptions::default() }
     }
 
     /// Set the shared options (e.g. connect timeout).
@@ -145,179 +96,158 @@ impl ProxyChain {
     }
 }
 
-/// Connect to `target` through the proxy chain by walking each proxy in turn.
+/// Establish a TCP connection to `target` through the proxy chain.
 ///
 /// * No proxies -> direct connection.
-/// * One or more proxies -> connect to first proxy, then chain through remaining
-///   proxies to reach `target`.
-async fn connect_stream(
-    proxies: &[Socks5Proxy],
+/// * One or more proxies -> connect through the first proxy only.
+pub fn connect(chain: &ProxyChain, target: SocketAddr) -> io::Result<TcpStream> {
+    match chain.proxies.first() {
+        Some(proxy) => connect_through_proxy(proxy, target, &chain.options),
+        None => TcpStream::connect_timeout(&target, chain.options.connect_timeout),
+    }
+}
+
+fn connect_through_proxy(
+    proxy: &Proxy,
     target: SocketAddr,
     options: &ProxyOptions,
-) -> Result<tokio::net::TcpStream, std::io::Error> {
-    let first_proxy = match proxies.first() {
-        Some(p) => p,
-        None => return tokio::net::TcpStream::connect(target).await,
-    };
+) -> io::Result<TcpStream> {
+    let mut stream = TcpStream::connect_timeout(&proxy.addr, options.connect_timeout)?;
+    stream.set_read_timeout(Some(options.connect_timeout))?;
+    stream.set_write_timeout(Some(options.connect_timeout))?;
 
-    // Connect to the first proxy.
-    let mut socket =
-        tokio::net::TcpStream::connect(first_proxy.addr).await?;
+    let request = build_connect_request(proxy, target);
+    stream.write_all(request.as_bytes())?;
+    stream.flush()?;
 
-    // Walk each proxy in the chain: handshake and ask it to connect to the
-    // next hop (next proxy in the chain, or the final target).
-    for (idx, proxy) in proxies.iter().enumerate() {
-        let next_target = if idx + 1 < proxies.len() {
-            proxies[idx + 1].addr
-        } else {
-            target
-        };
+    let mut response = Vec::new();
+    let mut byte = [0u8; 1];
+    loop {
+        stream.read_exact(&mut byte)?;
+        response.push(byte[0]);
 
-        let mut socks = Socks5Stream::use_stream(
-            socket,
-            proxy.auth(),
-            options.client_config(),
-        )
-        .await
-        .map_err(|e| socks_err(e))?;
+        if response.len() > 8 * 1024 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "proxy response headers too large",
+            ));
+        }
 
-        socks
-            .request(
-                Socks5Command::TCPConnect,
-                next_target.to_target_addr().map_err(|e| e)?,
+        if response.ends_with(b"\r\n\r\n") {
+            break;
+        }
+    }
+
+    parse_connect_response(&response)?;
+
+    stream.set_read_timeout(None)?;
+    stream.set_write_timeout(None)?;
+
+    Ok(stream)
+}
+
+fn build_connect_request(proxy: &Proxy, target: SocketAddr) -> String {
+    let authority = target.to_string();
+    let mut request =
+        format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
+
+    if proxy.username.is_some() || proxy.password.is_some() {
+        let username = proxy.username.as_deref().unwrap_or_default();
+        let password = proxy.password.as_deref().unwrap_or_default();
+        let credentials = base64_encode(format!("{username}:{password}").as_bytes());
+        request.push_str(&format!("Proxy-Authorization: Basic {credentials}\r\n"));
+    }
+
+    request.push_str("\r\n");
+    request
+}
+
+fn parse_connect_response(response: &[u8]) -> io::Result<()> {
+    let response = String::from_utf8_lossy(response);
+    let status_line = response.lines().next().unwrap_or_default();
+    let status: u16 = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("invalid proxy response: {status_line:?}"),
             )
-            .await
-            .map_err(|e| socks_err(e))?;
+        })?;
 
-        socket = socks.get_socket();
+    match status {
+        200..300 => Ok(()),
+        _ => Err(io::Error::new(
+            io::ErrorKind::Other,
+            format!("proxy CONNECT failed: {status_line}"),
+        )),
+    }
+}
+
+fn base64_encode(input: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] =
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let mut buf = [0u8; 3];
+        buf[..chunk.len()].copy_from_slice(chunk);
+        let n = u32::from_be_bytes([0, buf[0], buf[1], buf[2]]);
+        for i in 0..4 {
+            out.push(if i <= chunk.len() {
+                ALPHABET[((n >> (18 - i * 6)) & 0x3f) as usize] as char
+            } else {
+                '='
+            });
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_encodes_known_vectors() {
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+        assert_eq!(base64_encode(b"user:pass"), "dXNlcjpwYXNz");
     }
 
-    Ok(socket)
-}
+    #[test]
+    fn builds_connect_request_without_auth() {
+        let proxy = Proxy::new(SocketAddr::from(([127, 0, 0, 1], 8080)));
+        let target = SocketAddr::from(([93, 184, 215, 14], 443));
 
-/// Establish a TCP connection to `target` through the proxy chain.
-pub async fn connect(
-    chain: &ProxyChain,
-    target: SocketAddr,
-) -> Result<tokio::net::TcpStream, std::io::Error> {
-    connect_stream(&chain.proxies, target, &chain.options).await
-}
+        let request = build_connect_request(&proxy, target);
 
-/// Establish a TCP connection to `target` through the proxy chain, using the
-/// same username/password for every proxy in the chain.
-pub async fn connect_with_password(
-    chain: &ProxyChain,
-    target: SocketAddr,
-    username: &str,
-    password: &str,
-) -> Result<tokio::net::TcpStream, std::io::Error> {
-    let proxies: Vec<Socks5Proxy> = chain
-        .proxies
-        .iter()
-        .map(|p| p.clone_with_auth(username, password))
-        .collect();
-
-    let mut options = chain.options.clone();
-    options.skip_auth = false;
-
-    connect_stream(&proxies, target, &options).await
-}
-
-/// Bind a UDP datagram through the proxy chain.
-///
-/// Walks the TCP hops through all proxies until the last one, then issues a
-/// UDP `ASSOCIATE` on that tunnel. A local UDP socket is bound to
-/// `local_bind_addr` and connected to the proxy-side UDP address.
-pub async fn bind(
-    chain: &ProxyChain,
-    local_bind_addr: SocketAddr,
-) -> Result<Socks5Datagram<tokio::net::TcpStream>, std::io::Error> {
-    if chain.proxies.is_empty() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "bind requires at least one proxy",
-        ));
+        assert_eq!(
+            request,
+            "CONNECT 93.184.215.14:443 HTTP/1.1\r\n\
+             Host: 93.184.215.14:443\r\n\
+             \r\n"
+        );
     }
 
-    let last_proxy = chain.proxies.last().unwrap();
-    let stream =
-        connect_stream(&chain.proxies, last_proxy.addr, &chain.options).await?;
+    #[test]
+    fn builds_connect_request_with_auth() {
+        let proxy = Proxy::new(SocketAddr::from(([127, 0, 0, 1], 8080)))
+            .with_auth("user".into(), "pass".into());
+        let target = SocketAddr::from(([127, 0, 0, 1], 80));
 
-    let mut socks = Socks5Stream::use_stream(
-        stream,
-        last_proxy.auth(),
-        chain.options.client_config(),
-    )
-    .await
-    .map_err(|e| socks_err(e))?;
+        let request = build_connect_request(&proxy, target);
 
-    let bind_addr = TargetAddr::Ip("[::]:0".parse().unwrap());
-    socks
-        .request(Socks5Command::UDPAssociate, bind_addr)
-        .await
-        .map_err(|e| socks_err(e))?;
-
-    let proxy_udp_addr = socks
-        .get_socket_ref()
-        .peer_addr()
-        .map_err(|e| e)?;
-    let out_sock =
-        tokio::net::UdpSocket::bind(local_bind_addr).await.map_err(|e| e)?;
-    out_sock.connect(proxy_udp_addr).await.map_err(|e| e)?;
-
-    Socks5Datagram::use_socket(socks.get_socket(), out_sock)
-        .await
-        .map_err(|e| socks_err(e))
-}
-
-/// Bind a UDP datagram through the proxy chain, using the given
-/// username/password for every proxy in the chain.
-pub async fn bind_with_password(
-    chain: &ProxyChain,
-    local_bind_addr: SocketAddr,
-    username: &str,
-    password: &str,
-) -> Result<Socks5Datagram<tokio::net::TcpStream>, std::io::Error> {
-    if chain.proxies.is_empty() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "bind requires at least one proxy",
-        ));
+        assert!(request.contains("Proxy-Authorization: Basic dXNlcjpwYXNz\r\n"));
     }
 
-    let proxies: Vec<Socks5Proxy> = chain
-        .proxies
-        .iter()
-        .map(|p| p.clone_with_auth(username, password))
-        .collect();
-
-    let last_proxy = proxies.last().unwrap();
-    let stream =
-        connect_stream(&proxies, last_proxy.addr, &chain.options).await?;
-
-    let mut socks = Socks5Stream::use_stream(
-        stream,
-        last_proxy.auth(),
-        chain.options.client_config(),
-    )
-    .await
-    .map_err(|e| socks_err(e))?;
-
-    let bind_addr = TargetAddr::Ip("[::]:0".parse().unwrap());
-    socks
-        .request(Socks5Command::UDPAssociate, bind_addr)
-        .await
-        .map_err(|e| socks_err(e))?;
-
-    let proxy_udp_addr = socks
-        .get_socket_ref()
-        .peer_addr()
-        .map_err(|e| e)?;
-    let out_sock =
-        tokio::net::UdpSocket::bind(local_bind_addr).await.map_err(|e| e)?;
-    out_sock.connect(proxy_udp_addr).await.map_err(|e| e)?;
-
-    Socks5Datagram::use_socket(socks.get_socket(), out_sock)
-        .await
-        .map_err(|e| socks_err(e))
+    #[test]
+    fn parses_connect_response_status() {
+        assert!(parse_connect_response(b"HTTP/1.1 200 Connection established\r\n\r\n").is_ok());
+        assert!(parse_connect_response(b"HTTP/1.1 403 Forbidden\r\n\r\n").is_err());
+        assert!(parse_connect_response(b"not http\r\n\r\n").is_err());
+    }
 }

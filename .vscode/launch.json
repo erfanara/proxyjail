@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug proxyjail-cli",
+      "type": "codelldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/target/debug/proxyjail-cli",
+      "args": [
+        "attach",
+        "-x",
+        "socks5://127.0.0.1:2080",
+        "-g",
+        "/sys/fs/cgroup/user.slice/user-60356.slice/user@60356.service/app.slice/app-org.kde.konsole-3591.scope/tab(9932).scope"
+      ],
+      "cwd": "${workspaceFolder}",
+      "stopOnEntry": false
+    }
+  ]
+}
+

@@ -1,6 +1,6 @@
 use std::{io, net::SocketAddr, time::Duration};
 
-use super::proxy::{Socks5Proxy, ProxyOptions};
+use super::proxy::{Proxy, ProxyOptions};
 
 #[derive(Debug, Clone)]
 pub struct StdRuntimeConfig {
@@ -8,9 +8,9 @@ pub struct StdRuntimeConfig {
     pub connect_timeout: Duration,
     pub pending_timeout: Duration,
     pub cleanup_interval: Duration,
-    /// List of upstream SOCKS5 proxies to route traffic through.
-    /// Multiple entries form a proxy chain; an empty list means direct connection.
-    pub proxies: Vec<Socks5Proxy>,
+    /// List of upstream HTTP proxies to route traffic through.
+    /// Currently only the first entry is used; an empty list means direct connection.
+    pub proxies: Vec<Proxy>,
     /// Shared options used for every proxy connection attempt.
     pub proxy_options: ProxyOptions,
 }
@@ -22,7 +22,7 @@ impl Default for StdRuntimeConfig {
             connect_timeout: Duration::from_secs(5),
             pending_timeout: Duration::from_secs(10),
             cleanup_interval: Duration::from_millis(250),
-            proxies: vec![Socks5Proxy::new(SocketAddr::from(([127, 0, 0, 1], 2080)))],
+            proxies: vec![Proxy::new(SocketAddr::from(([127, 0, 0, 1], 2080)))],
             proxy_options: ProxyOptions::default(),
         }
     }

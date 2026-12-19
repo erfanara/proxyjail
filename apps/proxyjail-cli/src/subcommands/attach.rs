@@ -4,7 +4,7 @@ use std::{io, net::SocketAddr, sync::mpsc, time::Duration};
 
 use proxyjail_core::EbpfEvent;
 use proxyjail_runtime::std_runtime::{self, StdRuntimeConfig};
-use proxyjail_runtime::std_runtime::proxy::{Socks5Proxy, ProxyOptions};
+use proxyjail_runtime::std_runtime::proxy::{Proxy, ProxyOptions};
 
 use std::{path::PathBuf, thread};
 
@@ -64,7 +64,7 @@ fn attach_to_cgroup(_cgroup: String, _proxy: Vec<String>) -> io::Result<()> {
         connect_timeout: Duration::from_secs(5),
         pending_timeout: Duration::from_secs(10),
         cleanup_interval: Duration::from_millis(250),
-        proxies: vec![Socks5Proxy::new(SocketAddr::from(([127, 0, 0, 1], 2080)))],
+        proxies: vec![Proxy::new(SocketAddr::from(([127, 0, 0, 1], 2080)))],
         proxy_options: ProxyOptions::default(),
     };
 

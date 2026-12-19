@@ -10,13 +10,7 @@ use proxyjail_core::MatchedConnection;
 use super::proxy::ProxyChain;
 use super::relay;
 
-/// Connect through the configured proxy chain and set up the synchronous
-/// relay.
-///
-/// This replaces the old direct `fast_socks5::client::Socks5Stream::connect`
-/// call (which used a hard-coded `SOCKS5_PROXY` constant) with a fully
-/// configurable proxy chain (including chaining) and removes the static
-/// proxy variables.
+/// Connect through the configured proxy and set up the synchronous relay.
 pub(super) fn dispatch(
     matched: MatchedConnection<TcpStream>,
     connect_timeout: Duration,
@@ -43,35 +37,13 @@ pub(super) fn dispatch(
                     .join(", ")
             );
 
-            let runtime = match tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-            {
-                Ok(runtime) => runtime,
-                Err(err) => {
-                    eprintln!("Failed to create Tokio runtime: {err}");
-                    return;
-                }
-            };
+            let mut options = chain_clone.options.clone();
+            options.set_connect_timeout(connect_timeout);
+            let connect_chain =
+                ProxyChain::new(chain_clone.proxies.clone()).with_options(options);
 
-            let result = runtime.block_on(async move {
-                // Apply the connect timeout to the cloned chain's options.
-                let mut options = chain_clone.options.clone();
-                options.set_connect_timeout(connect_timeout);
-
-                // Establish the upstream TCP connection through the proxy chain.
-                let upstream = super::proxy::connect(&chain_clone, destination)
-                    .await
-                    .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
-
-                // Extract the underlying Tokio TCP stream (std::net::TcpStream).
-                let upstream = upstream.into_std()?;
-
-                // Preserve the existing synchronous relay implementation.
-                relay::relay(matched.stream, upstream)?;
-
-                Ok::<(), Box<dyn std::error::Error>>(())
-            });
+            let result = super::proxy::connect(&connect_chain, destination)
+                .and_then(|upstream| relay::relay(matched.stream, upstream));
 
             if let Err(err) = result {
                 eprintln!(
