@@ -45,6 +45,12 @@ fn attach_to_netns(_netns: String, _proxy: Vec<String>) -> io::Result<()> {
 }
 
 fn attach_to_cgroup(_cgroup: String, _proxy: Vec<String>) -> io::Result<()> {
+    let config = StdRuntimeConfig::default();
+    let listener = std_runtime::bind_listener(&config)?;
+
+    #[cfg(feature = "ebpf")]
+    let proxy_addr = listener.local_addr()?;
+
     let (event_tx, event_rx) = mpsc::channel::<EbpfEvent>();
 
     #[cfg(feature = "ebpf")]
@@ -52,6 +58,7 @@ fn attach_to_cgroup(_cgroup: String, _proxy: Vec<String>) -> io::Result<()> {
         let cgroup_path = std::path::PathBuf::from(_cgroup);
         let ebpf_config = proxyjail_ebpf::EbpfConfig {
             cgroup_path,
+            proxy_addr,
             ..proxyjail_ebpf::EbpfConfig::default()
         };
 
@@ -68,7 +75,7 @@ fn attach_to_cgroup(_cgroup: String, _proxy: Vec<String>) -> io::Result<()> {
     #[cfg(not(feature = "ebpf"))]
     let _event_tx = event_tx;
 
-    std_runtime::run(StdRuntimeConfig::default(), event_rx)
+    std_runtime::run_with_listener(config, listener, event_rx)
 }
 
 pub fn attach(args: AttachArgs) -> io::Result<()> {

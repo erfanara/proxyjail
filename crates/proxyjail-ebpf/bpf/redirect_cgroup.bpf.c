@@ -29,6 +29,22 @@ struct {
 } service_mapping SEC(".maps");
 
 /*
+ * Redirect target configured by userspace before attach.
+ */
+struct proxy_redirect {
+    __be32 addr;
+    __be16 port;
+    __u16 _pad;
+};
+
+struct {
+    __uint(type, BPF_MAP_TYPE_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, struct proxy_redirect);
+} proxy_target SEC(".maps");
+
+/*
  * Userspace event channel.
  */
 struct {
@@ -47,11 +63,19 @@ SEC("cgroup/connect4")
 int connect4(struct bpf_sock_addr *ctx)
 {
     struct svc_addr *orig;
+    struct proxy_redirect *target;
+    __u32 target_key = 0;
 
     // This proxy currently handles TCP only.
     if (ctx->type != SOCK_STREAM ||
         ctx->protocol != IPPROTO_TCP)
         return 1;
+
+    target = bpf_map_lookup_elem(&proxy_target, &target_key);
+
+    // Fail closed if userspace has not configured a redirect target.
+    if (!target)
+        return 0;
 
     orig = bpf_sk_storage_get(
         &service_mapping,
@@ -69,9 +93,9 @@ int connect4(struct bpf_sock_addr *ctx)
     orig->pid_tgid = bpf_get_current_pid_tgid();
     orig->_pad = 0;
 
-    // Redirect to local proxy.
-    ctx->user_ip4 = bpf_htonl(0x7f000001);
-    ctx->user_port = bpf_htons(10000);
+    // Redirect to the configured local proxy listener.
+    ctx->user_ip4 = target->addr;
+    ctx->user_port = target->port;
 
     return 1;
 }

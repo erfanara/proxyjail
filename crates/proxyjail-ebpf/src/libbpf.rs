@@ -10,6 +10,8 @@ use std::{
 use anyhow::{Context, Result};
 use libbpf_rs::{
     skel::{OpenSkel, SkelBuilder},
+    MapCore,
+    MapFlags,
     RingBufferBuilder,
 };
 
@@ -29,6 +31,8 @@ pub struct EbpfConfig {
     pub cgroup_path: PathBuf,
     /// Maximum time spent in one ring-buffer poll call before returning.
     pub poll_interval: Duration,
+    /// Local proxy listener that intercepted IPv4 connections are redirected to.
+    pub proxy_addr: SocketAddr,
 }
 
 impl Default for EbpfConfig {
@@ -36,6 +40,7 @@ impl Default for EbpfConfig {
         Self {
             cgroup_path: PathBuf::from("/sys/fs/cgroup/ebpf-demo"),
             poll_interval: Duration::from_millis(100),
+            proxy_addr: SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 0),
         }
     }
 }
@@ -54,10 +59,17 @@ pub fn run(config: EbpfConfig, event_tx: Sender<EbpfEvent>) -> Result<()> {
         anyhow::bail!("poll_interval must be non-zero");
     }
 
+    let proxy_target = encode_proxy_target(config.proxy_addr)?;
+
     let builder = RedirectCgroupSkelBuilder::default();
     let mut open_object = std::mem::MaybeUninit::uninit();
     let open_skel = builder.open(&mut open_object)?;
     let mut skel = open_skel.load()?;
+
+    skel.maps
+        .proxy_target
+        .update(&0u32.to_ne_bytes(), &proxy_target, MapFlags::ANY)
+        .context("configuring eBPF proxy redirect target")?;
 
     // Keep the cgroup file descriptor alive while the attached links exist.
     let cgroup = File::open(&config.cgroup_path)
@@ -105,6 +117,32 @@ pub fn run(config: EbpfConfig, event_tx: Sender<EbpfEvent>) -> Result<()> {
     loop {
         ring_buffer.poll(config.poll_interval)?;
     }
+}
+
+/// Encode the redirect target in the layout of `struct proxy_redirect` in
+/// `bpf/redirect_cgroup.bpf.c`: network-order IPv4 address, network-order
+/// port, and two bytes of padding.
+fn encode_proxy_target(proxy_addr: SocketAddr) -> Result<[u8; 8]> {
+    let SocketAddr::V4(v4_addr) = proxy_addr else {
+        anyhow::bail!(
+            "eBPF redirect target must be an IPv4 address, got {proxy_addr}"
+        );
+    };
+
+    if v4_addr.port() == 0 {
+        anyhow::bail!("eBPF redirect target port must be non-zero");
+    }
+
+    let ip = if v4_addr.ip().is_unspecified() {
+        Ipv4Addr::LOCALHOST
+    } else {
+        *v4_addr.ip()
+    };
+
+    let mut encoded = [0u8; 8];
+    encoded[..4].copy_from_slice(&ip.octets());
+    encoded[4..6].copy_from_slice(&v4_addr.port().to_be_bytes());
+    Ok(encoded)
 }
 
 /// Decode the fixed-size event emitted by the BPF program.

@@ -22,16 +22,29 @@ use std::{
 
 use proxyjail_core::EbpfEvent;
 
+pub fn bind_listener(config: &StdRuntimeConfig) -> io::Result<TcpListener> {
+    config.validate()?;
+    TcpListener::bind(config.listen_addr)
+}
+
 pub fn run(
     config: StdRuntimeConfig,
     event_rx: Receiver<EbpfEvent>,
 ) -> io::Result<()> {
-    config.validate()?;
+    let listener = bind_listener(&config)?;
+    run_with_listener(config, listener, event_rx)
+}
 
-    let listener = TcpListener::bind(config.listen_addr)?;
+pub fn run_with_listener(
+    config: StdRuntimeConfig,
+    listener: TcpListener,
+    event_rx: Receiver<EbpfEvent>,
+) -> io::Result<()> {
+    config.validate()?;
     listener.set_nonblocking(true)?;
 
-    println!("Proxy listener ready on {}", config.listen_addr);
+    let local_addr = listener.local_addr()?;
+    println!("Proxy listener ready on {local_addr}");
 
     let (message_tx, message_rx) = mpsc::channel();
     let stopping = Arc::new(AtomicBool::new(false));

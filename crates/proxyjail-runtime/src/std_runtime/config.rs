@@ -15,7 +15,7 @@ pub struct StdRuntimeConfig {
 impl Default for StdRuntimeConfig {
     fn default() -> Self {
         Self {
-            listen_addr: SocketAddr::from(([127, 0, 0, 1], 10000)),
+            listen_addr: SocketAddr::from(([127, 0, 0, 1], 0)),
             pending_timeout: Duration::from_secs(10),
             cleanup_interval: Duration::from_millis(250),
             chain: ProxyChain::new(vec![Proxy::new(SocketAddr::from((

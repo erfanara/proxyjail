@@ -52,4 +52,6 @@ correlated or proxied.
   cancellation of the eBPF polling loop; those are application-lifecycle tasks
   for a later iteration.
 
-The listener defaults to `127.0.0.1:10000`.
+The listener binds to `127.0.0.1` with an OS-assigned ephemeral port. The
+printed "Proxy listener ready on ..." line reports the actual bound port, and
+the eBPF redirect target is configured to match it.
