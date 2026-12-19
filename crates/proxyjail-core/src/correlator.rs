@@ -173,3 +173,157 @@ impl<C> Correlator<C> {
         expired
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn addr(port: u16) -> SocketAddr {
+        SocketAddr::from(([127, 0, 0, 1], port))
+    }
+
+    fn make_event(client_port: u16, dest_port: u16) -> EbpfEvent {
+        EbpfEvent {
+            pid_tgid: 42,
+            client: addr(client_port),
+            original_destination: addr(dest_port),
+        }
+    }
+
+    #[test]
+    fn matches_event_then_connection() {
+        let mut correlator = Correlator::default();
+        let event = make_event(1000, 2000);
+        let unrelated = make_event(1001, 2001);
+
+        assert!(matches!(
+            correlator.on_event(event.clone()),
+            CorrelationOutcome::Pending {
+                side: PendingSide::EbpfEvent,
+                ..
+            }
+        ));
+        assert!(matches!(
+            correlator.on_event(unrelated),
+            CorrelationOutcome::Pending {
+                side: PendingSide::EbpfEvent,
+                ..
+            }
+        ));
+
+        match correlator.on_connection("stream", event.client) {
+            CorrelationOutcome::Matched(matched) => {
+                assert_eq!(matched.event, event);
+                assert_eq!(matched.stream, "stream");
+            }
+            _ => panic!("expected match"),
+        }
+
+        match correlator.on_connection("other", addr(1001)) {
+            CorrelationOutcome::Matched(matched) => {
+                assert_eq!(matched.event, make_event(1001, 2001));
+                assert_eq!(matched.stream, "other");
+            }
+            _ => panic!("expected unrelated entry to still be pending"),
+        }
+    }
+
+    #[test]
+    fn matches_connection_then_event() {
+        let mut correlator = Correlator::default();
+        let event = make_event(1000, 2000);
+        let key = event.client;
+
+        match correlator.on_connection("stream", key) {
+            CorrelationOutcome::Pending {
+                key: pending_key,
+                side: PendingSide::TcpConnection,
+            } => assert_eq!(pending_key, key),
+            _ => panic!("expected pending connection"),
+        }
+
+        match correlator.on_event(event.clone()) {
+            CorrelationOutcome::Matched(matched) => {
+                assert_eq!(matched.event, event);
+                assert_eq!(matched.stream, "stream");
+            }
+            _ => panic!("expected match"),
+        }
+    }
+
+    #[test]
+    fn duplicate_event_keeps_first() {
+        let mut correlator = Correlator::default();
+        let first = make_event(1000, 2000);
+        let key = first.client;
+
+        assert!(matches!(
+            correlator.on_event(first.clone()),
+            CorrelationOutcome::Pending { .. }
+        ));
+
+        match correlator.on_event(make_event(1000, 3000)) {
+            CorrelationOutcome::Duplicate {
+                key: duplicate_key,
+                side: PendingSide::EbpfEvent,
+            } => assert_eq!(duplicate_key, key),
+            _ => panic!("expected duplicate event"),
+        }
+
+        match correlator.on_connection("stream", key) {
+            CorrelationOutcome::Matched(matched) => assert_eq!(matched.event, first),
+            _ => panic!("expected first event to be preserved"),
+        }
+    }
+
+    #[test]
+    fn duplicate_connection_keeps_first() {
+        let mut correlator = Correlator::default();
+        let key = addr(1000);
+
+        assert!(matches!(
+            correlator.on_connection("first", key),
+            CorrelationOutcome::Pending { .. }
+        ));
+
+        match correlator.on_connection("second", key) {
+            CorrelationOutcome::Duplicate {
+                key: duplicate_key,
+                side: PendingSide::TcpConnection,
+            } => assert_eq!(duplicate_key, key),
+            _ => panic!("expected duplicate connection"),
+        }
+
+        match correlator.on_event(make_event(1000, 2000)) {
+            CorrelationOutcome::Matched(matched) => assert_eq!(matched.stream, "first"),
+            _ => panic!("expected first connection to be preserved"),
+        }
+    }
+
+    #[test]
+    fn expire_respects_ttl() {
+        let mut correlator = Correlator::default();
+        let event = make_event(1000, 2000);
+        let event_key = event.client;
+        let connection_key = addr(2000);
+
+        correlator.on_event(event);
+        correlator.on_connection("stream", connection_key);
+
+        let kept = correlator.expire(Instant::now(), Duration::from_secs(60));
+        assert!(kept.items.is_empty());
+
+        let expired = correlator.expire(Instant::now(), Duration::ZERO);
+        assert_eq!(expired.items.len(), 2);
+        assert!(
+            expired
+                .items
+                .contains(&(event_key, PendingSide::EbpfEvent))
+        );
+        assert!(
+            expired
+                .items
+                .contains(&(connection_key, PendingSide::TcpConnection))
+        );
+    }
+}
