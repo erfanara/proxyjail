@@ -1,57 +1,87 @@
+<div align="center">
+
+# proxyjail
+
+**Transparent, eBPF-powered proxy jail for Linux processes and containers.**
+
+Redirect outgoing TCP connections to a local HTTP `CONNECT` proxy — no app changes, no `LD_PRELOAD`.
+
+[How it works](#how-it-works) · [Build](#build) · [Usage](#usage) · [Status](#status) · [Docs](docs/structure.md)
+
+</div>
+
+---
+
+## Why proxyjail
+
+Most apps let you configure a proxy. The rest don't. `proxyjail` enforces it at the kernel level: outgoing TCP connections are intercepted via eBPF, their original destination is preserved, and traffic is relayed through a local proxy listener.
+
+- **Zero-config interception** — works for any binary, including static ones
+- **cgroup v2 scoping** — jail only the processes you choose
+- **Original destination preserved** — `getpeername()` still reports the real target
+- **Standard-library runtime** — no `tokio`, no async runtime, just OS threads
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[App / Container] -->|connect&#40;real_host&#41;| B[eBPF cgroup/connect4]
+    B -->|redirect| C[Local proxy listener]
+    B -.->|ring buffer event| D[Correlator]
+    D -->|match client tuple| C
+    C -->|HTTP CONNECT| E[Upstream proxy]
+    E --> F[Destination]
+```
+
+1. **`connect4`** redirects the socket to a local listener and saves the original destination per-socket.
+2. **`sockops`** emits a ring-buffer event with the client tuple once the source port is known.
+3. **The runtime** correlates events with accepted sockets (in either order, with expiry), then relays bytes bidirectionally through the configured proxy.
+
 ## Build
+
+Requires Linux, a recent Rust toolchain, and the eBPF/libbpf build dependencies (`clang`, `libelf`, `zlib`, kernel BTF).
 
 ```bash
 cargo check --workspace
-cargo build --features ebpf
+cargo build -p proxyjail-cli --release
 ```
 
-Without the `ebpf` feature (`--no-default-features` on `proxyjail-cli`), the
-CLI starts the TCP runtime without an eBPF event producer. This is useful for
-compiling and testing the runtime pieces, but intercepted connections cannot be
-correlated or proxied.
+Without eBPF (`cargo build -p proxyjail-cli --no-default-features`), the CLI starts the TCP runtime with no event producer — useful for testing the runtime only.
 
-## Features
+## Usage
 
-### Implemented
+```bash
+# Intercept every TCP connection from a cgroup
+sudo target/release/proxyjail-cli attach --cgroup /sys/fs/cgroup/<path>
+```
 
-- [x] eBPF `cgroup/connect4` redirect and original-destination storage
-- [x] eBPF `sockops` event emission over ring buffer
-- [x] eBPF `cgroup/getpeername4` original destination
-- [x] eBPF event / accepted TCP connection correlation with expiry
-- [x] Blocking bidirectional TCP relay
-- [x] Direct upstream connection when no proxy is configured
-- [x] HTTP `CONNECT` proxy support with optional Basic authentication
-- [x] CLI parsing for `run`, `attach`, and `daemon`
-- [x] `attach --cgroup <path>` starts the eBPF producer and std runtime
+The listener binds to `127.0.0.1` on an ephemeral port and prints the bound address; the eBPF redirect target is configured to match it.
 
-### Planned / TODO
+Subcommands: `attach`, `run`, `daemon`. But Currently Only `attach --cgroup` works.
 
-- [ ] Proxy chaining (`ProxyChain` currently uses only the first proxy)
-- [ ] CLI `run` process launch and supervision
-- [ ] `attach` targets: `--pid`, `--container`, `--netns`
-- [ ] `daemon` mode and watch-label container capture
-- [ ] CLI config file loading and debug logging
-- [ ] Wire CLI `--proxy` arguments into the runtime config
-- [ ] Graceful cancellation of the eBPF polling loop and worker threads
-- [ ] Queue / pending-item limits and explicit overload behavior
-- [ ] Other probe attachment targets (process, interface, namespace, ...)
-- [ ] SOCKS5 / UDP proxy support
-- [ ] Tokio/mio runtime backend (future; not the current plan)
+## Status
 
-## Current behavior
+Early-stage, active experiment. What works:
 
-- eBPF events and accepted TCP sockets may arrive in either order.
-- The coordinator stores unmatched items and expires them after
-  `pending_timeout`.
-- A matched connection opens `original_destination` and relays bytes in both
-  directions.
-- The blocking relay uses two OS threads per active proxied connection.
-- The internal standard-library `mpsc::channel` is unbounded. Before production,
-  add queue limits, pending-item limits, and explicit overload behavior.
-- The CLI currently does not implement child-process supervision or graceful
-  cancellation of the eBPF polling loop; those are application-lifecycle tasks
-  for a later iteration.
+- Currently only cgroup attach mode via ebpf is supported.
+- HTTP proxy
 
-The listener binds to `127.0.0.1` with an OS-assigned ephemeral port. The
-printed "Proxy listener ready on ..." line reports the actual bound port, and
-the eBPF redirect target is configured to match it.
+Planned:
+
+- Other attach modes: pid, container, network namespace, ...
+- Proxy chaining, SOCKS5, UDP, IPv6
+- CLI `run` process launch/supervision, `daemon` mode
+- `attach` targets: `--pid`, `--container`, `--netns`
+- Config file loading, graceful cancellation, queue limits
+- kubernetes operator
+
+## Project layout
+
+| Crate | Responsibility |
+| --- | --- |
+| `proxyjail-core` | Shared event types and correlation logic |
+| `proxyjail-ebpf` | BPF program and libbpf loader |
+| `proxyjail-runtime` | Listener, coordinator, proxy client, TCP relay |
+| `proxyjail-cli` | `clap` CLI (`proxyjail-cli`) |
+
+See [`docs/`](docs/) for architecture notes, decisions, and plans.
