@@ -46,7 +46,7 @@ flowchart LR
 
 ## Build
 
-Requires Linux, a recent Rust toolchain, and the eBPF/libbpf build dependencies (`clang`, `libelf`, `zlib`, kernel BTF).
+Requires Linux, a recent Rust toolchain, and the eBPF/libbpf build dependencies (`clang`, `gcc`, `libelf`, `zlib`, kernel BTF). On Debian/Ubuntu, install `libc6-dev`; the build script automatically adds the system multiarch include directory when needed.
 
 ```bash
 cargo check --workspace

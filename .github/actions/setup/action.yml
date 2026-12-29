@@ -36,7 +36,7 @@ runs:
         set -euo pipefail
         packages=()
         if [[ "$INSTALL_EBPF" == "true" ]]; then
-          packages+=(clang libelf-dev zlib1g-dev pkg-config)
+          packages+=(clang gcc libc6-dev libelf-dev zlib1g-dev pkg-config)
         fi
         if [[ "$INSTALL_MUSL" == "true" ]]; then
           packages+=(
