@@ -41,7 +41,7 @@ runs:
         if [[ "$INSTALL_MUSL" == "true" ]]; then
           packages+=(
             musl-tools build-essential make autoconf automake libtool
-            gettext flex bison gawk
+            gettext autopoint flex bison gawk
           )
         fi
         sudo apt-get update
