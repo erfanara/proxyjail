@@ -18,10 +18,7 @@ impl Default for StdRuntimeConfig {
             listen_addr: SocketAddr::from(([127, 0, 0, 1], 0)),
             pending_timeout: Duration::from_secs(10),
             cleanup_interval: Duration::from_millis(250),
-            chain: ProxyChain::new(vec![Proxy::new(SocketAddr::from((
-                [127, 0, 0, 1],
-                2080,
-            )))]),
+            chain: ProxyChain::new(vec![Proxy::new(SocketAddr::from(([127, 0, 0, 1], 2080)))]),
         }
     }
 }

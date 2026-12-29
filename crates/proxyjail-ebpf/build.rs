@@ -11,9 +11,7 @@ fn main() {
         return;
     }
 
-    let out_dir = PathBuf::from(
-        env::var_os("OUT_DIR").expect("OUT_DIR must be set")
-    );
+    let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR must be set"));
 
     let out = out_dir.join("redirect_cgroup.skel.rs");
 

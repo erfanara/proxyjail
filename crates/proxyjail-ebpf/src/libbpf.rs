@@ -9,10 +9,8 @@ use std::{
 
 use anyhow::{Context, Result};
 use libbpf_rs::{
+    MapCore, MapFlags, RingBufferBuilder,
     skel::{OpenSkel, SkelBuilder},
-    MapCore,
-    MapFlags,
-    RingBufferBuilder,
 };
 
 use proxyjail_core::EbpfEvent;
@@ -124,9 +122,7 @@ pub fn run(config: EbpfConfig, event_tx: Sender<EbpfEvent>) -> Result<()> {
 /// port, and two bytes of padding.
 fn encode_proxy_target(proxy_addr: SocketAddr) -> Result<[u8; 8]> {
     let SocketAddr::V4(v4_addr) = proxy_addr else {
-        anyhow::bail!(
-            "eBPF redirect target must be an IPv4 address, got {proxy_addr}"
-        );
+        anyhow::bail!("eBPF redirect target must be an IPv4 address, got {proxy_addr}");
     };
 
     if v4_addr.port() == 0 {
@@ -164,9 +160,6 @@ fn parse_event(data: &[u8]) -> Option<EbpfEvent> {
     Some(EbpfEvent {
         pid_tgid,
         client: SocketAddr::V4(SocketAddrV4::new(client_ip, client_port)),
-        original_destination: SocketAddr::V4(SocketAddrV4::new(
-            original_ip,
-            original_port,
-        )),
+        original_destination: SocketAddr::V4(SocketAddrV4::new(original_ip, original_port)),
     })
 }

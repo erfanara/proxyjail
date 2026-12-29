@@ -5,22 +5,11 @@ use std::{
     time::Instant,
 };
 
-use proxyjail_core::{
-    CorrelationOutcome,
-    Correlator,
-    PendingSide,
-};
+use proxyjail_core::{CorrelationOutcome, Correlator, PendingSide};
 
-use super::{
-    config::StdRuntimeConfig,
-    connection::dispatch,
-    message::RuntimeMessage,
-};
+use super::{config::StdRuntimeConfig, connection::dispatch, message::RuntimeMessage};
 
-pub(super) fn run(
-    config: &StdRuntimeConfig,
-    rx: Receiver<RuntimeMessage>,
-) -> io::Result<()> {
+pub(super) fn run(config: &StdRuntimeConfig, rx: Receiver<RuntimeMessage>) -> io::Result<()> {
     let mut correlator: Correlator<TcpStream> = Correlator::default();
     let mut last_cleanup = Instant::now();
 
@@ -31,19 +20,13 @@ pub(super) fn run(
                 handle_outcome(outcome, config)?;
             }
 
-            Ok(RuntimeMessage::AcceptedConnection {
-                stream,
-                peer_addr,
-            }) => {
+            Ok(RuntimeMessage::AcceptedConnection { stream, peer_addr }) => {
                 let outcome = correlator.on_connection(stream, peer_addr);
                 handle_outcome(outcome, config)?;
             }
 
             Ok(RuntimeMessage::ListenerFailed(message)) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::Other,
-                    message,
-                ));
+                return Err(io::Error::other(message));
             }
 
             Err(RecvTimeoutError::Timeout) => {}
@@ -55,10 +38,7 @@ pub(super) fn run(
 
         // Expire unmatched observations at the configured cleanup interval.
         if last_cleanup.elapsed() >= config.cleanup_interval {
-            let expired = correlator.expire(
-                Instant::now(),
-                config.pending_timeout,
-            );
+            let expired = correlator.expire(Instant::now(), config.pending_timeout);
 
             for (key, side) in expired.items {
                 match side {
@@ -86,26 +66,18 @@ fn handle_outcome(
     config: &StdRuntimeConfig,
 ) -> io::Result<()> {
     match outcome {
-        CorrelationOutcome::Pending { key, side } => {
-            match side {
-                PendingSide::EbpfEvent => {
-                    println!(
-                        "Waiting for TCP connection matching {key}"
-                    );
-                }
-
-                PendingSide::TcpConnection => {
-                    println!(
-                        "Waiting for eBPF event matching {key}"
-                    );
-                }
+        CorrelationOutcome::Pending { key, side } => match side {
+            PendingSide::EbpfEvent => {
+                println!("Waiting for TCP connection matching {key}");
             }
-        }
+
+            PendingSide::TcpConnection => {
+                println!("Waiting for eBPF event matching {key}");
+            }
+        },
 
         CorrelationOutcome::Duplicate { key, side } => {
-            eprintln!(
-                "Duplicate pending {side:?} for {key}; dropping duplicate"
-            );
+            eprintln!("Duplicate pending {side:?} for {key}; dropping duplicate");
         }
 
         CorrelationOutcome::Matched(matched) => {

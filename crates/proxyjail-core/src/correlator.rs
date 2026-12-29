@@ -19,29 +19,17 @@ pub struct MatchedConnection<C> {
 
 pub enum CorrelationOutcome<C> {
     /// The item was saved until its counterpart arrives.
-    Pending {
-        key: SocketAddr,
-        side: PendingSide,
-    },
+    Pending { key: SocketAddr, side: PendingSide },
     /// Both observations are now available.
     Matched(MatchedConnection<C>),
     /// Another unmatched item with the same key was already pending.
     /// The duplicate item is dropped.
-    Duplicate {
-        key: SocketAddr,
-        side: PendingSide,
-    },
+    Duplicate { key: SocketAddr, side: PendingSide },
 }
 
 enum Pending<C> {
-    Event {
-        event: EbpfEvent,
-        since: Instant,
-    },
-    Connection {
-        stream: C,
-        since: Instant,
-    },
+    Event { event: EbpfEvent, since: Instant },
+    Connection { stream: C, since: Instant },
 }
 
 pub struct Correlator<C> {
@@ -70,7 +58,10 @@ impl<C> Correlator<C> {
                 CorrelationOutcome::Matched(MatchedConnection { event, stream })
             }
 
-            Some(Pending::Event { event: existing, since }) => {
+            Some(Pending::Event {
+                event: existing,
+                since,
+            }) => {
                 // Keep the first pending event; drop the duplicate.
                 self.pending.insert(
                     key,
@@ -103,11 +94,7 @@ impl<C> Correlator<C> {
         }
     }
 
-    pub fn on_connection(
-        &mut self,
-        stream: C,
-        peer_addr: SocketAddr,
-    ) -> CorrelationOutcome<C> {
+    pub fn on_connection(&mut self, stream: C, peer_addr: SocketAddr) -> CorrelationOutcome<C> {
         match self.pending.remove(&peer_addr) {
             Some(Pending::Event { event, .. }) => {
                 CorrelationOutcome::Matched(MatchedConnection { event, stream })
@@ -158,9 +145,7 @@ impl<C> Correlator<C> {
         self.pending.retain(|key, pending| {
             let (since, side) = match pending {
                 Pending::Event { since, .. } => (*since, PendingSide::EbpfEvent),
-                Pending::Connection { since, .. } => {
-                    (*since, PendingSide::TcpConnection)
-                }
+                Pending::Connection { since, .. } => (*since, PendingSide::TcpConnection),
             };
 
             let keep = now.duration_since(since) < ttl;
@@ -315,11 +300,7 @@ mod tests {
 
         let expired = correlator.expire(Instant::now(), Duration::ZERO);
         assert_eq!(expired.items.len(), 2);
-        assert!(
-            expired
-                .items
-                .contains(&(event_key, PendingSide::EbpfEvent))
-        );
+        assert!(expired.items.contains(&(event_key, PendingSide::EbpfEvent)));
         assert!(
             expired
                 .items

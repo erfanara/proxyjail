@@ -13,9 +13,9 @@ use std::{
     io,
     net::TcpListener,
     sync::{
+        Arc,
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver},
-        Arc,
     },
     thread,
 };
@@ -27,10 +27,7 @@ pub fn bind_listener(config: &StdRuntimeConfig) -> io::Result<TcpListener> {
     TcpListener::bind(config.listen_addr)
 }
 
-pub fn run(
-    config: StdRuntimeConfig,
-    event_rx: Receiver<EbpfEvent>,
-) -> io::Result<()> {
+pub fn run(config: StdRuntimeConfig, event_rx: Receiver<EbpfEvent>) -> io::Result<()> {
     let listener = bind_listener(&config)?;
     run_with_listener(config, listener, event_rx)
 }
@@ -69,13 +66,8 @@ pub fn run_with_listener(
         match thread::Builder::new()
             .name("proxy-event-forwarder".into())
             .spawn(move || {
-                event_forwarder::forward_events(
-                    event_rx,
-                    tx,
-                    worker_stopping,
-                );
-            })
-        {
+                event_forwarder::forward_events(event_rx, tx, worker_stopping);
+            }) {
             Ok(handle) => handle,
 
             Err(err) => {
@@ -99,10 +91,7 @@ pub fn run_with_listener(
     let event_join = event_thread.join();
 
     if accept_join.is_err() || event_join.is_err() {
-        return Err(io::Error::new(
-            io::ErrorKind::Other,
-            "a proxy runtime worker thread panicked",
-        ));
+        return Err(io::Error::other("a proxy runtime worker thread panicked"));
     }
 
     result

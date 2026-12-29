@@ -1,6 +1,4 @@
-use std::{
-    net::{SocketAddr, TcpStream},
-};
+use std::net::{SocketAddr, TcpStream};
 
 use proxyjail_core::EbpfEvent;
 

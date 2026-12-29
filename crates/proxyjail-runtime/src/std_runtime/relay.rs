@@ -4,10 +4,7 @@ use std::{
     thread,
 };
 
-pub(super) fn relay(
-    client: TcpStream,
-    upstream: TcpStream,
-) -> io::Result<()> {
+pub(super) fn relay(client: TcpStream, upstream: TcpStream) -> io::Result<()> {
     client.set_nodelay(true)?;
     upstream.set_nodelay(true)?;
 
@@ -20,11 +17,8 @@ pub(super) fn relay(
     // Client -> Upstream
     let upload_thread = thread::Builder::new()
         .name("proxyjail-client-to-upstream".into())
-        .spawn(move || {
-            match copy(
-                &mut client_reader,
-                &mut upstream_writer,
-            ) {
+        .spawn(
+            move || match copy(&mut client_reader, &mut upstream_writer) {
                 Ok(bytes_copied) => {
                     upstream_writer.shutdown(Shutdown::Write)?;
                     Ok(bytes_copied)
@@ -36,14 +30,11 @@ pub(super) fn relay(
 
                     Err(err)
                 }
-            }
-        })?;
+            },
+        )?;
 
     // Upstream -> Client
-    let download_result = copy(
-        &mut upstream_reader,
-        &mut client_writer,
-    );
+    let download_result = copy(&mut upstream_reader, &mut client_writer);
 
     match &download_result {
         Ok(_) => {
@@ -58,12 +49,7 @@ pub(super) fn relay(
 
     let upload_result = upload_thread
         .join()
-        .map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::Other,
-                "upload relay thread panicked",
-            )
-        })?;
+        .map_err(|_| io::Error::other("upload relay thread panicked"))?;
 
     download_result?;
     upload_result?;

@@ -10,4 +10,4 @@
 mod libbpf;
 
 #[cfg(feature = "libbpf")]
-pub use libbpf::{run, EbpfConfig};
+pub use libbpf::{EbpfConfig, run};

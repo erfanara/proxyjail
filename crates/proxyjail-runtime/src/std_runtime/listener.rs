@@ -2,9 +2,9 @@ use std::{
     io,
     net::TcpListener,
     sync::{
+        Arc,
         atomic::{AtomicBool, Ordering},
         mpsc::Sender,
-        Arc,
     },
     thread,
     time::Duration,
@@ -23,10 +23,7 @@ pub(super) fn accept_loop(
         match listener.accept() {
             Ok((stream, peer_addr)) => {
                 if tx
-                    .send(RuntimeMessage::AcceptedConnection {
-                        stream,
-                        peer_addr,
-                    })
+                    .send(RuntimeMessage::AcceptedConnection { stream, peer_addr })
                     .is_err()
                 {
                     break;
@@ -38,9 +35,7 @@ pub(super) fn accept_loop(
             }
 
             Err(err) => {
-                let _ = tx.send(RuntimeMessage::ListenerFailed(
-                    err.to_string(),
-                ));
+                let _ = tx.send(RuntimeMessage::ListenerFailed(err.to_string()));
                 break;
             }
         }

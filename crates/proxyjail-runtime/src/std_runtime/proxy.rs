@@ -48,7 +48,9 @@ pub struct ProxyOptions {
 
 impl Default for ProxyOptions {
     fn default() -> Self {
-        Self { connect_timeout: Duration::from_secs(5) }
+        Self {
+            connect_timeout: Duration::from_secs(5),
+        }
     }
 }
 
@@ -90,7 +92,10 @@ impl ProxyChain {
 
     /// Create a chain from proxy definitions.
     pub fn new(proxies: Vec<Proxy>) -> Self {
-        Self { proxies, options: ProxyOptions::default() }
+        Self {
+            proxies,
+            options: ProxyOptions::default(),
+        }
     }
 
     /// Set the shared options (e.g. connect timeout).
@@ -154,8 +159,7 @@ fn connect_through_proxy(
 
 fn build_connect_request(proxy: &Proxy, target: SocketAddr) -> String {
     let authority = target.to_string();
-    let mut request =
-        format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
+    let mut request = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
 
     if proxy.username.is_some() || proxy.password.is_some() {
         let username = proxy.username.as_deref().unwrap_or_default();
@@ -184,16 +188,14 @@ fn parse_connect_response(response: &[u8]) -> io::Result<()> {
 
     match status {
         200..300 => Ok(()),
-        _ => Err(io::Error::new(
-            io::ErrorKind::Other,
-            format!("proxy CONNECT failed: {status_line}"),
-        )),
+        _ => Err(io::Error::other(format!(
+            "proxy CONNECT failed: {status_line}"
+        ))),
     }
 }
 
 fn base64_encode(input: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {

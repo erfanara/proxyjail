@@ -1,5 +1,5 @@
-use std::{ffi::OsString, path::PathBuf};
 use clap::{Parser, Subcommand};
+use std::{ffi::OsString, path::PathBuf};
 
 use crate::subcommands::{attach::AttachArgs, run::RunArgs};
 
@@ -9,7 +9,7 @@ pub struct Cli {
     /// Sets a custom config file
     // TODO(plan): Load configuration from the supplied file.
     #[arg(short, long, value_name = "FILE")]
-   pub config: Option<PathBuf>,
+    pub config: Option<PathBuf>,
 
     /// Turn debugging information on
     // TODO(plan): Use the debug level to configure logging output.
@@ -19,7 +19,6 @@ pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Commands>,
 }
-
 
 #[derive(Subcommand, Debug)]
 pub enum Commands {
