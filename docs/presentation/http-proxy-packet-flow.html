@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HTTP Forward Proxy — Packet Flow</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/theme/black.css" id="theme">
+  <style>
+    :root {
+      --bg: #0a1020;
+      --panel: #111b31;
+      --panel-2: #17243d;
+      --line: #33425f;
+      --ink: #edf3ff;
+      --muted: #a8b6d2;
+      --blue: #70b7ff;
+      --cyan: #62d8df;
+      --orange: #ffb86b;
+      --green: #81d6a4;
+      --red: #ff8181;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+    .reveal { color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif; font-size: 30px; }
+    .reveal .slides { text-align: left; }
+    .reveal h1, .reveal h2, .reveal h3 { color: var(--ink); text-transform: none; letter-spacing: -0.035em; font-weight: 720; }
+    .reveal h1 { font-size: 2.35em; line-height: 1.05; }
+    .reveal h2 { font-size: 1.42em; margin: 0 0 .45em; }
+    .reveal h3 { font-size: .82em; margin: .2em 0 .45em; letter-spacing: -.01em; }
+    .reveal p, .reveal li { color: var(--muted); font-size: .64em; line-height: 1.42; }
+    .reveal strong { color: var(--ink); }
+    .reveal a { color: var(--blue); }
+    .reveal code, .reveal pre { font-family: var(--mono); }
+    .reveal pre { width: 100%; margin: .5em 0; padding: 0; box-shadow: none; background: transparent; font-size: .48em; }
+    .reveal pre code { max-height: none; padding: 1em 1.2em; border: 1px solid var(--line); border-radius: 12px; background: #080e1a; color: #dce8ff; line-height: 1.5; }
+    .reveal table { width: 100%; border-collapse: collapse; font-size: .55em; }
+    .reveal th, .reveal td { padding: .55em .65em; border-bottom: 1px solid var(--line); color: var(--muted); vertical-align: top; }
+    .reveal th { color: var(--ink); font-weight: 650; }
+    .eyebrow { color: var(--cyan); text-transform: uppercase; letter-spacing: .16em; font-size: .38em; font-weight: 750; margin-bottom: 1.2em; }
+    .subtitle { max-width: 780px; font-size: .72em !important; color: var(--muted); }
+    .tag-row { display: flex; gap: .5em; flex-wrap: wrap; margin-top: 1.1em; }
+    .tag { border: 1px solid var(--line); border-radius: 999px; padding: .36em .75em; color: var(--muted); font-size: .42em; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1em; align-items: start; }
+    .three-col { display: grid; grid-template-columns: repeat(3, 1fr); gap: .65em; align-items: stretch; }
+    .panel { background: linear-gradient(145deg, rgba(23,36,61,.96), rgba(15,25,44,.96)); border: 1px solid var(--line); border-radius: 16px; padding: .8em .95em; }
+    .panel p { margin: .25em 0; }
+    .kicker { font: 700 .38em var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+    .big-number { font: 750 1.6em var(--mono); color: var(--blue); }
+    .blue { color: var(--blue) !important; }
+    .cyan { color: var(--cyan) !important; }
+    .orange { color: var(--orange) !important; }
+    .green { color: var(--green) !important; }
+    .red { color: var(--red) !important; }
+    .small { font-size: .48em !important; }
+    .tiny { font-size: .39em !important; }
+    .muted { color: var(--muted) !important; }
+    .center { text-align: center !important; }
+    .diagram { width: 100%; height: auto; display: block; margin: .35em auto 0; }
+    .diagram text { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+    .diagram .mono { font-family: var(--mono); }
+    .diagram .node { fill: #15233c; stroke: #516584; stroke-width: 1.6; }
+    .diagram .node-blue { fill: #102b49; stroke: var(--blue); stroke-width: 2; }
+    .diagram .node-orange { fill: #382719; stroke: var(--orange); stroke-width: 2; }
+    .diagram .node-green { fill: #143427; stroke: var(--green); stroke-width: 2; }
+    .diagram .label { fill: var(--ink); font-size: 17px; font-weight: 650; }
+    .diagram .sub { fill: var(--muted); font-size: 12px; }
+    .diagram .blue-line { stroke: var(--blue); stroke-width: 3; fill: none; marker-end: url(#arrowBlue); }
+    .diagram .orange-line { stroke: var(--orange); stroke-width: 3; fill: none; marker-end: url(#arrowOrange); }
+    .diagram .green-line { stroke: var(--green); stroke-width: 3; fill: none; marker-end: url(#arrowGreen); }
+    .diagram .dashed { stroke-dasharray: 7 6; }
+    .flow-list { display: grid; gap: .48em; }
+    .flow-step { display: grid; grid-template-columns: 2.15em 1fr; gap: .6em; align-items: start; padding: .5em .65em; background: rgba(17,27,49,.8); border: 1px solid var(--line); border-radius: 12px; }
+    .flow-step .num { font: 750 .8em var(--mono); color: var(--cyan); }
+    .flow-step p { margin: 0; font-size: .52em; }
+    .flow-step code { color: var(--ink); font-size: .92em; }
+    .code-caption { color: var(--muted); font-size: .42em; margin: .2em 0 .3em; }
+    .callout { border-left: 4px solid var(--cyan); padding: .42em .75em; background: rgba(98,216,223,.08); border-radius: 0 10px 10px 0; margin-top: .55em; }
+    .callout p { margin: 0; font-size: .52em; }
+    .legend { display: flex; gap: 1.2em; align-items: center; flex-wrap: wrap; font-size: .42em; color: var(--muted); margin: .2em 0 .4em; }
+    .swatch { display: inline-block; width: 1.6em; height: .2em; vertical-align: middle; margin-right: .4em; border-radius: 9px; }
+    .footer-note { position: absolute; bottom: -1.5em; left: 0; font-size: .34em; color: #7385a6; }
+    .reveal .progress { color: var(--cyan); height: 3px; }
+    .reveal .controls { color: var(--cyan); }
+    .reveal .slide-number { color: #9aabc8; background: transparent; font-size: 12px; }
+    .reveal .fragment.fade-up { transform: translateY(14px); }
+    .reveal .fragment.visible { transform: translateY(0); }
+    .source-list { font-size: .47em !important; line-height: 1.55 !important; }
+    .source-list li { margin-bottom: .35em; overflow-wrap: anywhere; }
+    @media (max-width: 800px) {
+      .two-col, .three-col { grid-template-columns: 1fr; }
+      .reveal { font-size: 24px; }
+      .diagram { max-height: 52vh; }
+    }
+  </style>
+</head>
+<body>
+<div class="reveal">
+<div class="slides">
+
+<section>
+  <div class="eyebrow">Networking · HTTP/1.1 · Packet-level walkthrough</div>
+  <h1>HTTP Forward Proxy</h1>
+  <p class="subtitle">Two packet paths, two different jobs: forwarding an HTTP request and creating a <code>CONNECT</code> tunnel for HTTPS.</p>
+  <div class="tag-row">
+    <span class="tag">Explicit proxy</span><span class="tag">TCP connection flow</span><span class="tag">HTTP message flow</span><span class="tag">TLS tunnel</span>
+  </div>
+  <div style="margin-top:2.2em; max-width:680px">
+    <p class="small">Scope: a client explicitly configured to use an HTTP/1.1 forward proxy. The diagrams show the common direct-to-origin case, with no proxy chain.</p>
+  </div>
+  <aside class="notes">Opening: distinguish a forward proxy from a router or NAT. The proxy is an application-layer intermediary and owns two connections.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">01 · Mental model</div>
+  <h2>A proxy creates two TCP connections</h2>
+  <svg class="diagram" viewBox="0 0 1000 390" role="img" aria-label="Client, forward proxy and origin connected by two separate TCP connections">
+    <defs>
+      <marker id="arrowBlue" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#70b7ff"/></marker>
+      <marker id="arrowOrange" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#ffb86b"/></marker>
+      <marker id="arrowGreen" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#81d6a4"/></marker>
+    </defs>
+    <rect class="node-blue" x="35" y="105" rx="16" width="230" height="125"/>
+    <text class="label" x="150" y="153" text-anchor="middle">Client</text><text class="sub" x="150" y="180" text-anchor="middle">192.0.2.10:ephemeral</text><text class="sub" x="150" y="201" text-anchor="middle">browser / curl</text>
+    <rect class="node" x="385" y="78" rx="16" width="230" height="178"/>
+    <text class="label" x="500" y="130" text-anchor="middle">Forward proxy</text><text class="sub" x="500" y="158" text-anchor="middle">198.51.100.20:3128</text><text class="sub" x="500" y="190" text-anchor="middle">parse · authorize · route</text><text class="sub" x="500" y="212" text-anchor="middle">relay / transform</text>
+    <rect class="node-orange" x="735" y="105" rx="16" width="230" height="125"/>
+    <text class="label" x="850" y="153" text-anchor="middle">Origin server</text><text class="sub" x="850" y="180" text-anchor="middle">203.0.113.80:80 / 443</text><text class="sub" x="850" y="201" text-anchor="middle">example.com</text>
+    <path class="blue-line" d="M265 135 L385 135"/><path class="blue-line" d="M385 205 L265 205"/>
+    <path class="orange-line" d="M615 135 L735 135"/><path class="orange-line" d="M735 205 L615 205"/>
+    <text class="sub" x="325" y="111" text-anchor="middle">TCP leg A</text><text class="sub" x="675" y="111" text-anchor="middle">TCP leg B</text>
+    <rect x="250" y="292" width="500" height="58" rx="12" fill="#121e33" stroke="#33425f"/>
+    <text class="label" x="500" y="316" text-anchor="middle" style="font-size:15px">Not one end-to-end TCP session</text>
+    <text class="sub" x="500" y="336" text-anchor="middle">Different 4-tuples · sequence spaces · congestion control · sockets</text>
+  </svg>
+  <div class="callout"><p><strong>Core idea:</strong> the proxy terminates the client-side connection, then originates another connection toward the destination. It does not simply forward the original IP packets.</p></div>
+  <aside class="notes">A router forwards packets without terminating the TCP session. A conventional explicit forward proxy accepts a TCP connection from the client and makes a separate upstream TCP connection. The proxy may reuse upstream connections in some implementations, but this diagram shows the usual independent flow.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">02 · Two modes</div>
+  <h2>Same proxy endpoint, different HTTP behavior</h2>
+  <div class="two-col">
+    <div class="panel">
+      <div class="kicker blue">Mode A · HTTP forwarding</div>
+      <h3>Proxy understands the request</h3>
+      <p>The client sends an absolute URL. The proxy parses the method, target, headers and body, then sends a request to the origin.</p>
+      <p class="small"><strong>Example:</strong> <code>GET http://example.com/a</code></p>
+      <p class="small blue">HTTP message in → HTTP message out</p>
+    </div>
+    <div class="panel">
+      <div class="kicker orange">Mode B · CONNECT tunnel</div>
+      <h3>Proxy establishes a byte tunnel</h3>
+      <p>The client asks the proxy to connect to <code>host:port</code>. After a successful response, the proxy blindly relays bytes in both directions.</p>
+      <p class="small"><strong>Example:</strong> <code>CONNECT example.com:443</code></p>
+      <p class="small orange">HTTP control message → opaque byte stream</p>
+    </div>
+  </div>
+  <div class="callout"><p>For HTTPS through a plain HTTP proxy, <code>CONNECT</code> is the setup step. The TLS session is then between the client and the origin, carried inside the tunnel.</p></div>
+  <aside class="notes">Emphasize that CONNECT is not the HTTPS request itself. It is an instruction to establish a tunnel to an authority. The successful 2xx response marks the transition to tunnel mode.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">03 · Flow A</div>
+  <h2>Plain HTTP: packet and message sequence</h2>
+  <div class="legend"><span><i class="swatch" style="background:var(--blue)"></i>Client ↔ proxy</span><span><i class="swatch" style="background:var(--orange)"></i>Proxy ↔ origin</span></div>
+  <svg class="diagram" viewBox="0 0 1000 475" role="img" aria-label="Sequence diagram of plain HTTP proxy forwarding">
+    <defs>
+      <marker id="seqBlue" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#70b7ff"/></marker>
+      <marker id="seqOrange" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#ffb86b"/></marker>
+    </defs>
+    <text class="label" x="145" y="28" text-anchor="middle">Client</text><text class="label" x="500" y="28" text-anchor="middle">Proxy</text><text class="label" x="855" y="28" text-anchor="middle">Origin</text>
+    <path d="M145 42 V448 M500 42 V448 M855 42 V448" stroke="#51617e" stroke-width="1.5" stroke-dasharray="5 6"/>
+    <g class="fragment"><path d="M145 86 H500" stroke="#70b7ff" stroke-width="2.6" marker-end="url(#seqBlue)"/><text class="sub" x="320" y="73" text-anchor="middle">1 · TCP connect / 3-way handshake</text></g>
+    <g class="fragment"><path d="M145 146 H500" stroke="#70b7ff" stroke-width="2.6" marker-end="url(#seqBlue)"/><text class="sub mono" x="320" y="133" text-anchor="middle">2 · GET absolute-form</text></g>
+    <g class="fragment"><path d="M500 198 H855" stroke="#ffb86b" stroke-width="2.6" marker-end="url(#seqOrange)"/><text class="sub" x="675" y="185" text-anchor="middle">3 · DNS + upstream TCP connect</text></g>
+    <g class="fragment"><path d="M500 260 H855" stroke="#ffb86b" stroke-width="2.6" marker-end="url(#seqOrange)"/><text class="sub mono" x="675" y="247" text-anchor="middle">4 · GET origin-form</text></g>
+    <g class="fragment"><path d="M855 326 H500" stroke="#ffb86b" stroke-width="2.6" marker-end="url(#seqOrange)"/><text class="sub" x="675" y="313" text-anchor="middle">5 · HTTP response</text></g>
+    <g class="fragment"><path d="M500 390 H145" stroke="#70b7ff" stroke-width="2.6" marker-end="url(#seqBlue)"/><text class="sub" x="320" y="377" text-anchor="middle">6 · Response forwarded to client</text></g>
+    <text class="sub" x="500" y="465" text-anchor="middle">Each horizontal arrow is carried by its own TCP connection.</text>
+  </svg>
+  <aside class="notes">Walk down the sequence. TCP setup to the proxy happens first. The client sends an HTTP request to the proxy. The proxy resolves the destination and opens an upstream connection. It forwards a request to the origin, receives the response, and returns it to the client. A cache hit or existing upstream connection can alter the middle steps.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">04 · Flow A · Wire format</div>
+  <h2>The request target changes across the proxy</h2>
+  <div class="two-col">
+    <div>
+      <div class="kicker blue">Client → proxy · absolute-form</div>
+      <pre><code class="language-http">GET http://example.com:80/docs?a=1 HTTP/1.1
+Host: example.com
+User-Agent: curl/8.x
+Accept: */*
+Proxy-Authorization: Basic …</code></pre>
+      <p class="small">The client addresses the proxy but identifies the full target URI in the request line.</p>
+    </div>
+    <div>
+      <div class="kicker orange">Proxy → origin · origin-form</div>
+      <pre><code class="language-http">GET /docs?a=1 HTTP/1.1
+Host: example.com
+User-Agent: curl/8.x
+Accept: */*</code></pre>
+      <p class="small">The proxy sends the origin path and query. Proxy credentials are for the proxy, not the origin.</p>
+    </div>
+  </div>
+  <div class="callout"><p><strong>Important:</strong> for an absolute-form request, an HTTP/1.1 proxy uses the host from the request-target and generates the corresponding <code>Host</code> value when forwarding. Do not rely on a conflicting client-supplied <code>Host</code>.</p></div>
+  <p class="tiny muted">RFC 9112 §3.2.2 · HTTP/1.1 request-target forms</p>
+  <aside class="notes">The absolute-form is required when a client makes a normal request to an HTTP proxy, except CONNECT and server-wide OPTIONS. The proxy normalizes the request for the origin. Proxy-Authorization is a hop-by-hop proxy credential and should not be forwarded to the origin.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">05 · Flow A · What the proxy does</div>
+  <h2>Inside the forwarding decision</h2>
+  <div class="flow-list">
+    <div class="flow-step fragment"><div class="num">01</div><p><strong>Accept client TCP.</strong> The destination is the proxy listener, for example <code>198.51.100.20:3128</code>.</p></div>
+    <div class="flow-step fragment"><div class="num">02</div><p><strong>Parse and authorize.</strong> Validate the HTTP request, proxy authentication, destination policy and method.</p></div>
+    <div class="flow-step fragment"><div class="num">03</div><p><strong>Resolve and connect.</strong> Usually the proxy resolves <code>example.com</code> and opens a new upstream TCP connection to the selected IP and port.</p></div>
+    <div class="flow-step fragment"><div class="num">04</div><p><strong>Forward the request.</strong> Build the origin request, manage hop-by-hop headers, and stream the body if present.</p></div>
+    <div class="flow-step fragment"><div class="num">05</div><p><strong>Relay the response.</strong> Read the origin status, headers and body; send the response to the client; then reuse or close connections according to policy.</p></div>
+  </div>
+  <aside class="notes">The proxy may also serve from cache, route through another proxy, apply filtering, modify headers, or reuse pooled connections. The flow shown is the direct uncached path.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">06 · Flow B</div>
+  <h2>HTTPS via CONNECT: establish the tunnel</h2>
+  <svg class="diagram" viewBox="0 0 1000 455" role="img" aria-label="CONNECT request establishes a tunnel through the forward proxy">
+    <defs>
+      <marker id="cBlue" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#70b7ff"/></marker>
+      <marker id="cOrange" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#ffb86b"/></marker>
+      <marker id="cGreen" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#81d6a4"/></marker>
+    </defs>
+    <text class="label" x="145" y="28" text-anchor="middle">Client</text><text class="label" x="500" y="28" text-anchor="middle">Proxy</text><text class="label" x="855" y="28" text-anchor="middle">Origin :443</text>
+    <path d="M145 42 V425 M500 42 V425 M855 42 V425" stroke="#51617e" stroke-width="1.5" stroke-dasharray="5 6"/>
+    <g class="fragment"><path d="M145 82 H500" stroke="#70b7ff" stroke-width="2.6" marker-end="url(#cBlue)"/><text class="sub" x="320" y="68" text-anchor="middle">1 · TCP connect to proxy</text></g>
+    <g class="fragment"><path d="M145 145 H500" stroke="#70b7ff" stroke-width="2.6" marker-end="url(#cBlue)"/><text class="sub mono" x="320" y="132" text-anchor="middle">2 · CONNECT example.com:443</text></g>
+    <g class="fragment"><path d="M500 207 H855" stroke="#ffb86b" stroke-width="2.6" marker-end="url(#cOrange)"/><text class="sub" x="675" y="194" text-anchor="middle">3 · Resolve destination + TCP connect</text></g>
+    <g class="fragment"><path d="M500 265 H145" stroke="#70b7ff" stroke-width="2.6" marker-end="url(#cBlue)"/><text class="sub" x="320" y="251" text-anchor="middle">4 · 200 Connection Established</text></g>
+    <g class="fragment"><path d="M145 330 H855" stroke="#81d6a4" stroke-width="3" stroke-dasharray="9 6" marker-end="url(#cGreen)"/><path d="M855 365 H145" stroke="#81d6a4" stroke-width="3" stroke-dasharray="9 6" marker-end="url(#cGreen)"/><text class="label green" x="500" y="310" text-anchor="middle" style="font-size:16px">5 · Tunnel mode: opaque bytes both directions</text></g>
+    <text class="sub" x="500" y="418" text-anchor="middle">After the 2xx response headers, the connection switches to tunnel mode.</text>
+  </svg>
+  <aside class="notes">The CONNECT request goes to the proxy, not to the origin. The proxy then opens the destination connection. On a successful 2xx response, the client and proxy switch to tunnel mode immediately after the response headers. A failure status means no tunnel was formed.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">07 · Flow B · Wire format</div>
+  <h2>CONNECT is an authority, not a URL path</h2>
+  <div class="two-col">
+    <div>
+      <div class="kicker blue">Client → proxy</div>
+      <pre><code class="language-http">CONNECT example.com:443 HTTP/1.1
+Host: example.com:443
+Proxy-Authorization: Basic …
+
+</code></pre>
+      <p class="small">Request-target is <strong>host:port</strong>. CONNECT requires an explicit port.</p>
+    </div>
+    <div>
+      <div class="kicker green">Proxy → client</div>
+      <pre><code class="language-http">HTTP/1.1 200 Connection Established
+Proxy-Agent: example-proxy
+
+</code></pre>
+      <p class="small">Any 2xx response switches to tunnel mode after the header section.</p>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:.55em">
+    <div class="kicker orange">After the blank line</div>
+    <pre style="margin:.3em 0"><code>Client TLS ClientHello  ─────►  Proxy  ─────►  Origin
+Client TLS records       ◄─────  Proxy  ◄─────  Origin</code></pre>
+    <p class="small">Those bytes are not additional HTTP requests to the proxy. They are payload carried through the established tunnel.</p>
+  </div>
+  <aside class="notes">CONNECT uses authority-form: uri-host colon port. The port is mandatory, including when the original URI omitted its default port. The 200 response has no content body before tunnel data begins; the first bytes after the header terminator belong to the tunneled protocol.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">08 · Flow B · TLS visibility</div>
+  <h2>The proxy transports TLS; it does not automatically decrypt it</h2>
+  <div class="two-col">
+    <div class="panel">
+      <div class="kicker green">Normal CONNECT tunnel</div>
+      <ul>
+        <li>Client ↔ origin negotiate TLS.</li>
+        <li>Proxy sees the CONNECT authority, connection metadata, byte counts and timing.</li>
+        <li>Proxy relays encrypted TLS records in both directions.</li>
+        <li>HTTP paths, headers and bodies are inside TLS and are not visible to the proxy.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <div class="kicker orange">TLS interception (separate feature)</div>
+      <ul>
+        <li>Proxy terminates one TLS session from the client.</li>
+        <li>Proxy establishes another TLS session to the origin.</li>
+        <li>Client must trust the proxy's issuing CA/certificate chain.</li>
+        <li>Proxy can inspect HTTP, subject to policy and protocol support.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="callout"><p><strong>Do not conflate CONNECT with MITM.</strong> CONNECT by itself creates a tunnel; TLS interception requires explicit termination and re-origination of TLS.</p></div>
+  <aside class="notes">A normal CONNECT proxy is not a TLS endpoint for the tunneled connection. The TCP sessions are split at the proxy, but the TLS cryptographic session remains end-to-end between client and origin. With interception, there are two distinct TLS sessions.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">09 · Packet capture</div>
+  <h2>What you see at each capture point</h2>
+  <table>
+    <thead><tr><th>Capture point</th><th>Plain HTTP forwarding</th><th>HTTPS via CONNECT</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Client ↔ proxy</strong></td><td>Absolute-form request, proxy headers, response.</td><td>CONNECT request + 2xx; then tunneled TLS handshake and encrypted records.</td></tr>
+      <tr><td><strong>Proxy ↔ origin</strong></td><td>Origin-form HTTP request and response (if origin is HTTP).</td><td>TCP to origin:443; TLS handshake/records carried through the tunnel.</td></tr>
+      <tr><td><strong>Proxy process</strong></td><td>Can parse HTTP method, URL, headers and body.</td><td>Can parse CONNECT metadata; normally cannot parse inner HTTP without TLS interception.</td></tr>
+    </tbody>
+  </table>
+  <div class="three-col" style="margin-top:.7em">
+    <div class="panel"><div class="kicker blue">Client leg</div><p class="small">src = client:ephemeral<br>dst = proxy:3128</p></div>
+    <div class="panel"><div class="kicker orange">Upstream leg</div><p class="small">src = proxy:ephemeral<br>dst = origin:80 / 443</p></div>
+    <div class="panel"><div class="kicker cyan">Two TCP states</div><p class="small">Independent SYNs, ACKs, sequence numbers, windows and retransmissions.</p></div>
+  </div>
+  <p class="tiny muted">TLS 1.3, SNI visibility, and Encrypted ClientHello can affect what metadata is observable in a packet capture.</p>
+  <aside class="notes">Capture on both proxy interfaces if possible and correlate by timestamps, byte counts and the proxy's connection logs. Do not expect TCP sequence numbers or packet boundaries to match across the two legs. The proxy reads and writes application bytes, so buffering and segmentation can differ.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">10 · Debugging</div>
+  <h2>Map symptoms to the stage that failed</h2>
+  <div class="flow-list">
+    <div class="flow-step"><div class="num red">01</div><p><strong>Cannot connect to proxy:</strong> client routing, DNS for proxy hostname, firewall, listener, TCP handshake.</p></div>
+    <div class="flow-step"><div class="num red">02</div><p><strong><code>407 Proxy Authentication Required</code>:</strong> proxy credentials, auth scheme, credential forwarding/configuration.</p></div>
+    <div class="flow-step"><div class="num red">03</div><p><strong><code>403 Forbidden</code> / policy denial:</strong> destination ACL, port restrictions, user or network policy.</p></div>
+    <div class="flow-step"><div class="num red">04</div><p><strong><code>502 Bad Gateway</code> / connect error:</strong> proxy-side DNS, route, upstream firewall, refused connection.</p></div>
+    <div class="flow-step"><div class="num red">05</div><p><strong><code>504 Gateway Timeout</code> / stall:</strong> upstream connect timeout, origin latency, stalled response or tunnel idle policy.</p></div>
+    <div class="flow-step"><div class="num red">06</div><p><strong>TLS fails after CONNECT 200:</strong> inspect ClientHello/SNI, certificate validation, MTU/path issues, origin TLS policy, and whether interception is configured.</p></div>
+  </div>
+  <aside class="notes">These are common diagnostic mappings, not a guarantee that every proxy returns exactly these status codes. Use proxy logs to distinguish DNS failure, policy denial, connect timeout, and origin response.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">11 · Reproduce with curl</div>
+  <h2>Two quick tests</h2>
+  <div class="two-col">
+    <div>
+      <div class="kicker blue">Plain HTTP</div>
+      <pre><code class="language-bash">curl -v \
+  --proxy http://proxy.example:3128 \
+  http://example.com/path</code></pre>
+      <p class="small">Look for an absolute-form <code>GET</code> sent to the proxy.</p>
+    </div>
+    <div>
+      <div class="kicker orange">HTTPS through CONNECT</div>
+      <pre><code class="language-bash">curl -v \
+  --proxy http://proxy.example:3128 \
+  https://example.com/</code></pre>
+      <p class="small">Look for <code>CONNECT example.com:443</code>, a 2xx response, then TLS handshake output.</p>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:.65em">
+    <div class="kicker">Capture filter examples</div>
+    <pre style="margin:.3em 0"><code class="language-bash"># On the client: traffic to the proxy
+ tcpdump -ni any 'host PROXY_IP and tcp port 3128'
+
+# On the proxy: upstream HTTP / HTTPS
+ tcpdump -ni any 'tcp port 80 or tcp port 443'</code></pre>
+    <p class="tiny muted">Replace PROXY_IP with the actual proxy address. Narrow filters further in production.</p>
+  </div>
+  <aside class="notes">The verbose curl output is useful to observe proxy negotiation. For HTTPS URLs, curl automatically uses CONNECT with an HTTP proxy. If the proxy itself is HTTPS, the client-to-proxy leg has an outer TLS session, changing what a passive capture can read.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">12 · Recap</div>
+  <h2>Forwarding vs CONNECT</h2>
+  <table>
+    <thead><tr><th>Property</th><th>HTTP forward</th><th>CONNECT tunnel</th></tr></thead>
+    <tbody>
+      <tr><td>Initial request target</td><td>Absolute URI</td><td>Authority: <code>host:port</code></td></tr>
+      <tr><td>Proxy role</td><td>HTTP intermediary</td><td>Tunnel intermediary after 2xx</td></tr>
+      <tr><td>Upstream connection</td><td>Proxy opens / reuses origin connection</td><td>Proxy opens destination connection</td></tr>
+      <tr><td>Payload after setup</td><td>HTTP messages</td><td>Opaque bidirectional bytes</td></tr>
+      <tr><td>HTTPS visibility</td><td>Not applicable to plain HTTP origin</td><td>Inner HTTP hidden unless TLS is intercepted</td></tr>
+    </tbody>
+  </table>
+  <div class="callout"><p><strong>Remember:</strong> two TCP legs in both modes. The difference is what the proxy does with the application data after accepting the client request.</p></div>
+  <aside class="notes">Summarize: HTTP forwarding is request-aware. CONNECT is a control-plane request that switches the connection to a bidirectional tunnel. Both split TCP at the proxy.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">References</div>
+  <h2>Protocol specifications</h2>
+  <ul class="source-list">
+    <li><strong>RFC 9110 — HTTP Semantics</strong>, §7.6 (Forwarding), §9.3.6 (CONNECT).<br><a href="https://www.rfc-editor.org/rfc/rfc9110.html">https://www.rfc-editor.org/rfc/rfc9110.html</a></li>
+    <li><strong>RFC 9112 — HTTP/1.1</strong>, §3.2.2 (absolute-form), §3.2.3 (authority-form).<br><a href="https://www.rfc-editor.org/rfc/rfc9112.html">https://www.rfc-editor.org/rfc/rfc9112.html</a></li>
+  </ul>
+  <p class="small muted" style="margin-top:1.6em">Presentation scope: HTTP/1.1 explicit forward proxy. HTTP/2 and HTTP/3 use different framing and have additional CONNECT considerations.</p>
+</section>
+
+</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/highlight/highlight.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/notes/notes.js"></script>
+<script>
+  Reveal.initialize({
+    hash: true,
+    slideNumber: 'c/t',
+    progress: true,
+    controls: true,
+    controlsLayout: 'bottom-right',
+    center: false,
+    transition: 'fade',
+    backgroundTransition: 'fade',
+    width: 1180,
+    height: 720,
+    margin: 0.06,
+    plugins: [ RevealHighlight, RevealNotes ]
+  });
+</script>
+</body>
+</html>

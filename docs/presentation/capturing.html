@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="A technical presentation on Linux traffic capture and interception for proxies." />
+  <title>Capturing Linux Traffic for Proxies</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reveal.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/theme/black.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/highlight/monokai.css" />
+  <style>
+    :root {
+      --bg: #0a0e17;
+      --panel: #111a2a;
+      --panel2: #152238;
+      --line: #2b3b55;
+      --text: #edf3fc;
+      --muted: #9eacc2;
+      --cyan: #66d9ef;
+      --blue: #82aaff;
+      --green: #a6e3a1;
+      --amber: #f9cb75;
+      --red: #f38ba8;
+      --purple: #cba6f7;
+    }
+    html, body { background: var(--bg); }
+    .reveal { color: var(--text); font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 30px; }
+    .reveal .slides { text-align: left; }
+    .reveal .slides section { height: 100%; box-sizing: border-box; padding: 18px 24px 24px; }
+    .reveal h1, .reveal h2, .reveal h3, .reveal h4 { color: var(--text); text-transform: none; letter-spacing: -0.035em; font-weight: 720; }
+    .reveal h1 { font-size: 2.45em; line-height: 1.08; }
+    .reveal h2 { font-size: 1.55em; margin: 0 0 .45em; }
+    .reveal h3 { font-size: 1em; margin: 0 0 .38em; }
+    .reveal p { color: var(--muted); line-height: 1.35; margin: .35em 0; }
+    .reveal strong { color: var(--text); }
+    .reveal a { color: var(--cyan); }
+    .reveal code { font-family: "SFMono-Regular", Consolas, monospace; color: #b8d7ff; }
+    .reveal pre { width: 100%; margin: .45em 0; box-shadow: none; font-size: .48em; }
+    .reveal pre code { max-height: 470px; padding: 18px 20px; line-height: 1.42; border: 1px solid var(--line); border-radius: 12px; }
+    .reveal table { width: 100%; border-collapse: collapse; font-size: .52em; line-height: 1.28; margin: .35em 0; }
+    .reveal th { color: var(--cyan); font-weight: 700; background: #142137; }
+    .reveal td, .reveal th { border: 1px solid var(--line); padding: 10px 12px; vertical-align: top; }
+    .reveal td { color: #d3deee; background: rgba(17,26,42,.72); }
+    .reveal ul { margin: .25em 0 .2em 1.1em; }
+    .reveal li { color: #d3deee; margin: .28em 0; line-height: 1.28; }
+    .reveal .progress { color: var(--cyan); height: 3px; }
+    .reveal .controls { color: var(--cyan); }
+    .reveal .slide-number { color: var(--muted); background: transparent; font-size: 12px; }
+    .eyebrow { color: var(--cyan); text-transform: uppercase; letter-spacing: .16em; font-size: .43em; font-weight: 750; margin-bottom: 1.2em; }
+    .subtitle { max-width: 860px; color: #b4c2d8; font-size: .82em; line-height: 1.42; }
+    .muted { color: var(--muted); }
+    .small { font-size: .58em; line-height: 1.35; }
+    .tiny { font-size: .42em; line-height: 1.3; }
+    .foot { position: absolute; bottom: 4px; left: 24px; right: 24px; display: flex; justify-content: space-between; gap: 20px; color: #73839c; font-size: .34em; }
+    .tag { display: inline-block; padding: .23em .65em; border: 1px solid var(--line); border-radius: 999px; color: var(--cyan); font-size: .48em; letter-spacing: .04em; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; }
+    .card { background: linear-gradient(145deg, var(--panel), #0e1624); border: 1px solid var(--line); border-radius: 15px; padding: 17px 19px; min-height: 100px; }
+    .card p { font-size: .62em; }
+    .card h3 { font-size: .79em; }
+    .card .kicker { font-size: .42em; color: var(--cyan); font-weight: 750; text-transform: uppercase; letter-spacing: .12em; margin-bottom: .6em; }
+    .accent-cyan { color: var(--cyan) !important; }
+    .accent-green { color: var(--green) !important; }
+    .accent-amber { color: var(--amber) !important; }
+    .accent-red { color: var(--red) !important; }
+    .accent-purple { color: var(--purple) !important; }
+    .callout { border-left: 4px solid var(--cyan); padding: 12px 17px; background: rgba(102,217,239,.08); border-radius: 0 10px 10px 0; color: #dce8f8; font-size: .65em; line-height: 1.35; margin-top: 16px; }
+    .warn { border-left-color: var(--amber); background: rgba(249,203,117,.08); }
+    .danger { border-left-color: var(--red); background: rgba(243,139,168,.08); }
+    .diagram { border: 1px solid var(--line); background: rgba(17,26,42,.68); border-radius: 16px; padding: 18px; }
+    .flow { display: flex; align-items: stretch; justify-content: center; gap: 9px; }
+    .node { flex: 1; background: var(--panel2); border: 1px solid #344966; border-radius: 11px; padding: 13px 10px; text-align: center; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+    .node b { color: var(--text); font-size: .58em; }
+    .node span { color: var(--muted); font-size: .42em; margin-top: 5px; line-height: 1.25; }
+    .arrow { color: var(--cyan); font-size: .88em; align-self: center; flex: 0 0 auto; }
+    .node.cyan { border-color: #347b8a; background: #102b38; }
+    .node.green { border-color: #477a53; background: #142b22; }
+    .node.amber { border-color: #846c3e; background: #302719; }
+    .node.purple { border-color: #66518a; background: #241e35; }
+    .two-col-flow { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .lane { border: 1px solid var(--line); background: rgba(17,26,42,.5); border-radius: 14px; padding: 14px; }
+    .lane-title { color: var(--cyan); font-size: .5em; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; margin-bottom: 12px; }
+    .stack { display: flex; flex-direction: column; gap: 7px; }
+    .stack .node { min-height: 52px; }
+    .badge { display: inline-block; background: #1d3146; color: var(--cyan); border: 1px solid #35536b; border-radius: 6px; padding: 2px 7px; font-size: .7em; }
+    .metric { font-size: 1.55em; color: var(--cyan); font-weight: 800; letter-spacing: -.05em; }
+    .source-list { font-size: .46em; line-height: 1.4; color: var(--muted); }
+    .source-list li { margin: .42em 0; overflow-wrap: anywhere; }
+    .source-list a { color: var(--cyan); }
+    .center { text-align: center !important; }
+    .right { text-align: right !important; }
+    .no-margin { margin: 0 !important; }
+    .spacer { height: 18px; }
+    .pillrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+    .reveal .hljs { background: #101827; }
+    @media (max-width: 900px) {
+      .reveal { font-size: 24px; }
+      .grid3 { gap: 8px; }
+      .card { padding: 12px; }
+      .reveal table { font-size: .46em; }
+    }
+  </style>
+</head>
+<body>
+<div class="reveal">
+<div class="slides">
+
+<section data-background-gradient="linear-gradient(135deg, #090e18 0%, #111f34 58%, #0a0e17 100%)">
+  <div class="eyebrow">Linux networking · proxy engineering</div>
+  <h1>Capturing Linux<br><span class="accent-cyan">Traffic for Proxies</span></h1>
+  <p class="subtitle">Tunneling, per-process selection, transparent interception, and packet capture — and how they fit together.</p>
+  <div class="pillrow">
+    <span class="tag">TUN / TPROXY</span><span class="tag">nftables / iptables</span><span class="tag">LD_PRELOAD</span><span class="tag">eBPF</span>
+  </div>
+  <div class="foot"><span>Technical overview</span><span>Use ← → to navigate · F for fullscreen</span></div>
+</section>
+
+<section>
+  <div class="eyebrow">01 · framing the problem</div>
+  <h2>“Capture traffic” hides four separate jobs</h2>
+  <div class="grid2">
+    <div class="card"><div class="kicker">01 · Select</div><h3>Which traffic?</h3><p>All host traffic, one UID, one cgroup, one network namespace, or one process?</p></div>
+    <div class="card"><div class="kicker">02 · Intercept</div><h3>Where to intervene?</h3><p>Userspace API, socket creation/connect, Netfilter, routing, or packet interface?</p></div>
+    <div class="card"><div class="kicker">03 · Handoff</div><h3>How does it reach the proxy?</h3><p>Proxy API, transparent socket, TUN device, or separate network namespace?</p></div>
+    <div class="card"><div class="kicker">04 · Observe</div><h3>What do we inspect?</h3><p>Packets, flows, process identity, socket lifecycle, bytes, latency, or application data?</p></div>
+  </div>
+  <div class="callout"><strong>Key idea:</strong> selection, interception, forwarding, and observation are different capabilities. No single tool automatically provides all four.</div>
+  <div class="foot"><span>Define the requirement before choosing the mechanism.</span><span></span></div>
+</section>
+
+<section>
+  <div class="eyebrow">02 · mental model</div>
+  <h2>Where can we intercept a connection?</h2>
+  <div class="diagram">
+    <div class="flow">
+      <div class="node"><b>Application</b><span>PID · UID · cgroup</span></div><div class="arrow">→</div>
+      <div class="node"><b>Socket API</b><span>connect() · sendmsg()</span></div><div class="arrow">→</div>
+      <div class="node cyan"><b>Socket / cgroup hooks</b><span>eBPF connect hooks</span></div><div class="arrow">→</div>
+      <div class="node"><b>Routing + Netfilter</b><span>OUTPUT · PREROUTING</span></div><div class="arrow">→</div>
+      <div class="node green"><b>Device / TUN</b><span>egress packets</span></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="flow">
+      <div class="node purple"><b>Userspace proxy</b><span>SOCKS · HTTP · custom</span></div><div class="arrow">↔</div>
+      <div class="node"><b>Remote destination</b><span>new upstream connection</span></div>
+    </div>
+  </div>
+  <p class="small">Each mechanism sees a different representation: function calls, socket metadata, IP packets, or full application protocol messages.</p>
+  <div class="foot"><span>Conceptual path; exact hooks depend on traffic direction and design.</span><span></span></div>
+</section>
+
+<section>
+  <div class="eyebrow">03 · terminology</div>
+  <h2>TUN, TPROXY, and REDIRECT are not synonyms</h2>
+  <table>
+    <thead><tr><th>Mechanism</th><th>What it does</th><th>What the proxy receives</th><th>Main trade-off</th></tr></thead>
+    <tbody>
+      <tr><td><strong class="accent-cyan">TUN</strong></td><td>Virtual L3 interface; kernel routes IP packets to userspace.</td><td>IP packets, including IP/transport headers.</td><td>Flexible packet handling; userspace must manage forwarding and flows.</td></tr>
+      <tr><td><strong class="accent-green">TPROXY</strong></td><td>Netfilter assigns a packet to a transparent local socket without DNAT-ing its destination.</td><td>Socket receives traffic with original destination preserved.</td><td>Needs transparent socket support and policy routing.</td></tr>
+      <tr><td><strong class="accent-amber">REDIRECT</strong></td><td>Netfilter changes destination to a local address/port (DNAT-like).</td><td>Connection to a local listener; original destination is recovered separately.</td><td>Simpler in some TCP cases, but destination translation is part of the design.</td></tr>
+    </tbody>
+  </table>
+  <div class="callout warn">TUN is a virtual packet interface. TPROXY is a Netfilter interception mechanism. Neither one is itself an HTTP or SOCKS proxy.</div>
+  <div class="foot"><span>TPROXY requires transparent socket support and policy routing [3].</span><span></span></div>
+</section>
+
+<section>
+  <div class="eyebrow">04 · packet handoff</div>
+  <h2>TUN: hand IP packets to userspace</h2>
+  <div class="two-col-flow">
+    <div class="lane">
+      <div class="lane-title">Kernel path</div>
+      <div class="stack">
+        <div class="node"><b>Application socket</b><span>creates IP traffic</span></div>
+        <div class="arrow">↓</div>
+        <div class="node amber"><b>Policy routing</b><span>route selected traffic to tun0</span></div>
+        <div class="arrow">↓</div>
+        <div class="node cyan"><b>tun0 device</b><span>kernel ↔ userspace packet boundary</span></div>
+      </div>
+    </div>
+    <div class="lane">
+      <div class="lane-title">Userspace path</div>
+      <div class="stack">
+        <div class="node cyan"><b>Read packet from TUN</b><span>IP packet, no Ethernet header</span></div>
+        <div class="arrow">↓</div>
+        <div class="node purple"><b>Packet / flow handler</b><span>parse · map · encapsulate</span></div>
+        <div class="arrow">↓</div>
+        <div class="node green"><b>Proxy transport</b><span>upstream TCP / UDP / tunnel</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="callout"><strong>Good fit:</strong> VPN-like routing, packet-level processing, or a userspace data plane. TUN does not identify the originating PID by itself; combine it with UID/cgroup selection, namespace isolation, or socket attribution.</div>
+  <div class="foot"><span>Linux TUN/TAP driver: packets are exchanged between kernel and userspace [2].</span><span></span></div>
+</section>
+
+<section>
+  <div class="eyebrow">05 · transparent sockets</div>
+  <h2>TPROXY: deliver packets to a transparent socket</h2>
+  <div class="diagram">
+    <div class="flow">
+      <div class="node"><b>Incoming / routed packet</b><span>original dst = remote:443</span></div><div class="arrow">→</div>
+      <div class="node amber"><b>Netfilter PREROUTING</b><span>TPROXY rule + mark</span></div><div class="arrow">→</div>
+      <div class="node cyan"><b>Policy routing</b><span>fwmark → local route</span></div><div class="arrow">→</div>
+      <div class="node purple"><b>Transparent socket</b><span>IP_TRANSPARENT</span></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="flow">
+      <div class="node purple"><b>Proxy process</b><span>accept packet / connection</span></div><div class="arrow">→</div>
+      <div class="node green"><b>Upstream connection</b><span>proxy creates its own socket</span></div>
+    </div>
+  </div>
+  <ul class="small">
+    <li>Preserves the original destination instead of rewriting it like REDIRECT.</li>
+    <li>Requires socket setup for transparent operation, a packet mark, and policy routing.</li>
+    <li>Commonly applied in <code>PREROUTING</code>; local-output traffic needs a deliberate routing/interception design.</li>
+  </ul>
+  <div class="foot"><span>Linux kernel Transparent Proxy Support documentation [3].</span><span></span></div>
+</section>
+
+<section>
+  <div class="eyebrow">06 · sandboxing</div>
+  <h2>gVisor: a userspace network stack, not a host redirect rule</h2>
+  <div class="grid2">
+    <div class="card">
+      <div class="kicker">What it is</div>
+      <h3>Application sandbox / application kernel</h3>
+      <p>gVisor implements a Linux-like interface in userspace. Its Sentry contains <strong>netstack</strong>, which handles TCP/IP state and packet processing for sandboxed workloads.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">What it is not</div>
+      <h3>Not a generic host-wide capture primitive</h3>
+      <p>It does not simply attach to an arbitrary host PID and redirect all its existing traffic into a proxy.</p>
+    </div>
+  </div>
+  <div class="diagram" style="margin-top:16px">
+    <div class="flow">
+      <div class="node"><b>Sandboxed app</b><span>inside runsc</span></div><div class="arrow">→</div>
+      <div class="node purple"><b>gVisor Sentry</b><span>userspace netstack</span></div><div class="arrow">→</div>
+      <div class="node cyan"><b>Virtual device / host boundary</b><span>e.g. AF_PACKET path</span></div><div class="arrow">→</div>
+      <div class="node green"><b>Host network</b><span>routing / firewall</span></div>
+    </div>
+  </div>
+  <p class="small">Use gVisor when you need workload isolation and a userspace network stack. Use TUN/TPROXY/eBPF/Netfilter when the primary requirement is host traffic interception. [1]</p>
+  <div class="foot"><span>gVisor networking guide and architecture [1].</span><span></span></div>
+</section>
+
+<section>
+  <div class="eyebrow">07 · per-process selection</div>
+  <h2>How can traffic from one workload be selected?</h2>
+  <table>
+    <thead><tr><th>Approach</th><th>Identity boundary</th><th>Strength</th><th>Limitation</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Proxychains / LD_PRELOAD</strong></td><td>One process environment</td><td>Fast to try; no firewall setup.</td><td>Intercepts selected libc calls, not every packet.</td></tr>
+      <tr><td><strong>Dedicated UID + nftables</strong></td><td>All processes with that UID</td><td>Simple kernel-level policy.</td><td>UID is not a PID; sibling processes share the rule.</td></tr>
+      <tr><td><strong>cgroup + eBPF</strong></td><td>Workload / service group</td><td>Programmable socket and packet hooks.</td><td>More implementation and lifecycle complexity.</td></tr>
+      <tr><td><strong>Network namespace</strong></td><td>Processes launched inside namespace</td><td>Strong network isolation; simple route boundary.</td><td>Best when you control process launch / placement.</td></tr>
+    </tbody>
+  </table>
+  <div class="callout">For production workload selection, a dedicated UID or cgroup is usually a cleaner identity boundary than trying to match a transient PID in a packet filter.</div>
+  <div class="foot"><span>Choose an identity boundary that survives forks, restarts, and process replacement.</span><span></span></div>
+</section>
+
+<section>
+  <div class="eyebrow">08 · userspace interposition</div>
+  <h2>Proxychains: convenient, but not transparent to every app</h2>
+  <div class="grid2">
+    <div class="card">
+      <div class="kicker">Mechanism</div>
+      <h3><code>LD_PRELOAD</code> interposes libc functions</h3>
+      <p>Proxychains-ng loads a shared library that hooks network-related libc calls (for example, connection functions) and sends supported connections through a configured SOCKS or HTTP proxy.</p>
+      <pre><code class="language-bash">proxychains4 curl https://example.com</code></pre>
+    </div>
+    <div class="card">
+      <div class="kicker">Why it can fail</div>
+      <ul class="small">
+        <li>Statically linked binaries bypass the usual dynamic-linker interposition path.</li>
+        <li>Direct syscalls or non-interposed APIs can bypass the hooks.</li>
+        <li>Secure-execution contexts restrict or ignore <code>LD_PRELOAD</code>.</li>
+        <li>Proxychains-ng documents TCP support, not general UDP/ICMP interception.</li>
+        <li>Complex launchers, scripts, daemonization, and module loading can be problematic.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="callout danger"><strong>Core limitation:</strong> it hooks selected userspace functions. It does not sit underneath the Linux socket layer and does not guarantee capture of all traffic from a process. [6]</div>
+  <div class="foot"><span>Proxychains-ng README [6].</span><span></span></div>
+</section>
+
+<section>
+  <div class="eyebrow">09 · Netfilter selection</div>
+  <h2>nftables: filter local traffic by socket owner</h2>
+  <div class="grid2">
+    <div>
+      <p class="small">For locally generated traffic, <code>meta skuid</code> can match the UID associated with the originating socket. It is a UID match, not a PID match.</p>
+      <pre><code class="language-bash"># Illustrative rule: mark selected local TCP traffic
+nft add rule inet proxy output \
+  meta skuid 10042 tcp dport { 80, 443 } \
+  meta mark set 0x1</code></pre>
+      <p class="tiny">Assumes an appropriate inet table and an output chain. A complete design must also define routing, bypass rules, IPv6 behavior, and proxy-loop prevention.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">Practical pattern</div>
+      <h3>Dedicated service account</h3>
+      <ul class="small">
+        <li>Run the target workload under UID <code>10042</code>.</li>
+        <li>Match its socket-owner UID in the local output path.</li>
+        <li>Set a packet mark and use policy routing / a TUN or local interception path.</li>
+        <li>Run the proxy under a different UID and explicitly bypass it.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="callout warn">nftables <code>socket cgroupv2</code> is a socket-lookup expression, not a universal “tag every packet from this cgroup” switch. Validate the hook and packet path. [4]</div>
+  <div class="foot"><span>nftables expressions: skuid, cgroup, and socket cgroupv2 [4].</span><span></span></div>
+</section>
+
+<section>
+  <div class="eyebrow">10 · programmable kernel hooks</div>
+  <h2>eBPF: select, rewrite, and observe at different hooks</h2>
+  <div class="grid3">
+    <div class="card"><div class="kicker">Socket address</div><h3 class="accent-cyan">connect4 / connect6</h3><p>At a cgroup socket-address hook, inspect or change the destination when an application calls <code>connect()</code>.</p></div>
+    <div class="card"><div class="kicker">Socket messages</div><h3 class="accent-green">sendmsg4 / sendmsg6</h3><p>Apply policy to supported UDP send-message operations at the socket layer.</p></div>
+    <div class="card"><div class="kicker">Packet path</div><h3 class="accent-purple">cgroup_skb / TC / XDP</h3><p>Observe or act on packets at packet-oriented hooks, with different context and capabilities.</p></div>
+  </div>
+  <div class="diagram" style="margin-top:16px">
+    <div class="flow">
+      <div class="node"><b>Application</b><span>connect(destination)</span></div><div class="arrow">→</div>
+      <div class="node cyan"><b>BPF_CGROUP_INET4_CONNECT</b><span>inspect / rewrite sockaddr</span></div><div class="arrow">→</div>
+      <div class="node"><b>Kernel socket</b><span>continues connection path</span></div>
+    </div>
+  </div>
+  <div class="callout"><strong>Important:</strong> an eBPF tracing program that reports PID/socket events is observability, not redirection. Choose the correct program type and attach point for the action you need. [5]</div>
+  <div class="foot"><span>Linux BPF program types and cgroup socket-address hooks [5].</span><span></span></div>
+</section>
+
+<section>
+  <div class="eyebrow">11 · capture vs attribution</div>
+  <h2>Packet capture does not automatically tell you the PID</h2>
+  <div class="grid2">
+    <div class="card">
+      <div class="kicker">Packet-level tools</div>
+      <h3>tcpdump / libpcap</h3>
+      <p>Capture packets on an interface and filter by addresses, ports, protocol, VLAN, and other packet fields.</p>
+      <pre><code class="language-bash">tcpdump -ni any 'tcp port 443'</code></pre>
+      <p class="small">Useful for packet truth. A packet capture filter is not a native PID filter.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">Process / socket attribution</div>
+      <h3>eBPF + socket metadata</h3>
+      <p>Correlate process identity, cgroup, socket lifecycle, tuples, and byte counters at selected kernel hooks.</p>
+      <pre><code class="language-bash">ss -tpn
+bpftool prog show</code></pre>
+      <p class="small">Useful for answering “which workload opened this connection?” and building per-workload telemetry.</p>
+    </div>
+  </div>
+  <div class="callout">A strong diagnostic setup combines packet capture with process/socket attribution. Do not expect tcpdump alone to identify the originating PID.</div>
+  <div class="foot"><span>Use pcap for packets; use socket/process instrumentation for attribution.</span><span></span></div>
+</section>
+
+<section>
+  <div class="eyebrow">12 · choosing a design</div>
+  <h2>Decision matrix</h2>
+  <table>
+    <thead><tr><th>Requirement</th><th>First mechanism to evaluate</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Quickly proxy a compatible TCP CLI</td><td><strong>Proxychains</strong></td><td>Fastest experiment; accept API-interposition limitations.</td></tr>
+      <tr><td>Proxy every process of a service account</td><td><strong>UID + nftables</strong></td><td>Simple and kernel-enforced selection.</td></tr>
+      <tr><td>Per-workload programmable connection policy</td><td><strong>cgroup eBPF</strong></td><td>Socket-level policy at connect/sendmsg hooks.</td></tr>
+      <tr><td>Route arbitrary IP packets to userspace</td><td><strong>TUN</strong></td><td>Clear L3 packet boundary; userspace owns forwarding.</td></tr>
+      <tr><td>Transparent socket interception preserving destination</td><td><strong>TPROXY</strong></td><td>Designed for transparent local socket delivery.</td></tr>
+      <tr><td>Strong workload network isolation</td><td><strong>Network namespace</strong></td><td>Dedicated routes, interfaces, firewall, and capture point.</td></tr>
+      <tr><td>Sandbox an untrusted workload</td><td><strong>gVisor</strong></td><td>Application isolation with a userspace network stack.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <div class="eyebrow">13 · reference architecture</div>
+  <h2>A practical proxy capture architecture</h2>
+  <div class="diagram">
+    <div class="flow">
+      <div class="node"><b>Target workload</b><span>systemd service / container</span></div><div class="arrow">→</div>
+      <div class="node cyan"><b>Identity boundary</b><span>dedicated UID or cgroup</span></div><div class="arrow">→</div>
+      <div class="node amber"><b>Selection policy</b><span>nftables mark or eBPF hook</span></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="flow">
+      <div class="node amber"><b>Routing / handoff</b><span>TUN or TPROXY path</span></div><div class="arrow">→</div>
+      <div class="node purple"><b>Userspace proxy</b><span>TCP / UDP / protocol adapter</span></div><div class="arrow">→</div>
+      <div class="node green"><b>Remote network</b><span>upstream connection</span></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="flow">
+      <div class="node"><b>tcpdump / libpcap</b><span>packet truth on TUN / egress</span></div><div class="arrow">+</div>
+      <div class="node"><b>eBPF telemetry</b><span>PID · cgroup · socket · bytes</span></div><div class="arrow">+</div>
+      <div class="node"><b>Proxy metrics</b><span>sessions · errors · latency</span></div>
+    </div>
+  </div>
+  <div class="callout"><strong>Recommended starting point:</strong> dedicated UID + nftables if UID-level selection is enough. Move to cgroup eBPF when you need workload-aware connection policy or richer attribution. Choose TUN for packet ownership, TPROXY for transparent socket delivery.</div>
+</section>
+
+<section>
+  <div class="eyebrow">14 · operational checklist</div>
+  <h2>Before calling it production-ready</h2>
+  <div class="grid2">
+    <div class="card"><h3 class="accent-cyan">Coverage</h3><ul class="small"><li>IPv4 and IPv6 behavior verified.</li><li>TCP and UDP support explicitly defined.</li><li>DNS path and resolver behavior tested.</li><li>Forked children and helper processes included.</li></ul></div>
+    <div class="card"><h3 class="accent-green">Correctness</h3><ul class="small"><li>Proxy traffic excluded to prevent loops.</li><li>Original destination semantics verified.</li><li>Policy-routing marks and rules tested.</li><li>Fallback behavior defined if proxy exits.</li></ul></div>
+    <div class="card"><h3 class="accent-amber">Operations</h3><ul class="small"><li>Firewall and BPF attachment lifecycle managed.</li><li>Privileges and capabilities minimized.</li><li>Metrics for drops, retries, and latency collected.</li><li>Packet capture is sampled / bounded where needed.</li></ul></div>
+    <div class="card"><h3 class="accent-purple">Validation</h3><ul class="small"><li>Test static and dynamically linked binaries.</li><li>Test direct syscalls / raw sockets if in scope.</li><li>Test reconnects, timeouts, and long-lived flows.</li><li>Verify actual egress with packet capture.</li></ul></div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">15 · takeaways</div>
+  <h2>Choose the layer that matches the requirement</h2>
+  <div class="grid3">
+    <div class="card"><div class="metric">L3</div><h3>TUN</h3><p>When userspace should receive and process IP packets.</p></div>
+    <div class="card"><div class="metric">L4</div><h3>TPROXY</h3><p>When packets should be delivered to a transparent socket with destination preserved.</p></div>
+    <div class="card"><div class="metric">Socket</div><h3>eBPF / UID</h3><p>When selection or policy must be tied to a workload identity.</p></div>
+  </div>
+  <div class="callout"><strong>Do not confuse:</strong> packet capture ≠ process attribution ≠ traffic redirection ≠ application proxying.</div>
+  <p class="subtitle" style="margin-top:24px">Start with the narrowest reliable identity boundary, select the right interception point, then add observability to prove the traffic actually follows the intended path.</p>
+</section>
+
+<section>
+  <div class="eyebrow">References</div>
+  <h2>Primary documentation</h2>
+  <ol class="source-list">
+    <li><strong>[1] gVisor — Networking and architecture guide.</strong><br><a href="https://gvisor.dev/docs/architecture_guide/networking/" target="_blank" rel="noreferrer">https://gvisor.dev/docs/architecture_guide/networking/</a></li>
+    <li><strong>[2] Linux kernel — Universal TUN/TAP device driver.</strong><br><a href="https://docs.kernel.org/networking/tuntap.html" target="_blank" rel="noreferrer">https://docs.kernel.org/networking/tuntap.html</a></li>
+    <li><strong>[3] Linux kernel — Transparent proxy support.</strong><br><a href="https://docs.kernel.org/networking/tproxy.html" target="_blank" rel="noreferrer">https://docs.kernel.org/networking/tproxy.html</a></li>
+    <li><strong>[4] nftables — Man page / expressions.</strong><br><a href="https://netfilter.org/projects/nftables/manpage.html" target="_blank" rel="noreferrer">https://netfilter.org/projects/nftables/manpage.html</a></li>
+    <li><strong>[5] Linux kernel — BPF program types and attach points.</strong><br><a href="https://docs.kernel.org/bpf/libbpf/program_types.html" target="_blank" rel="noreferrer">https://docs.kernel.org/bpf/libbpf/program_types.html</a></li>
+    <li><strong>[6] Proxychains-ng — README and limitations.</strong><br><a href="https://github.com/rofl0r/proxychains-ng" target="_blank" rel="noreferrer">https://github.com/rofl0r/proxychains-ng</a></li>
+  </ol>
+  <div class="foot"><span>Documentation links checked for this deck · 22 December 2026</span><span>End</span></div>
+</section>
+
+</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/highlight/highlight.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/notes/notes.js"></script>
+<script>
+  Reveal.initialize({
+    hash: true,
+    slideNumber: 'c/t',
+    controls: true,
+    progress: true,
+    center: false,
+    width: 1280,
+    height: 720,
+    margin: 0.035,
+    minScale: 0.35,
+    maxScale: 1.35,
+    transition: 'fade',
+    backgroundTransition: 'fade',
+    plugins: [ RevealHighlight, RevealNotes ]
+  });
+</script>
+</body>
+</html>

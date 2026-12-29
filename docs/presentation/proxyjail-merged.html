@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proxyjail — From CONNECT to cgroups</title>
+  <meta name="description" content="A 40-minute technical talk about HTTP proxies, Linux traffic interception, eBPF, and contributing to Proxyjail." />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reset.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reveal.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/theme/black.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/highlight/monokai.css" />
+  <style>
+    :root {
+      --bg: #090b12;
+      --panel: #111624;
+      --panel2: #171e2e;
+      --ink: #f3f5fa;
+      --muted: #a6afc2;
+      --line: #2b354b;
+      --lime: #c5f36a;
+      --cyan: #79dcf2;
+      --violet: #ad97ff;
+      --orange: #ffad79;
+      --red: #ff727f;
+    }
+    html, body { background: var(--bg); }
+    .reveal { color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 30px; }
+    .reveal .slides { text-align: left; }
+    .reveal .slides section { box-sizing: border-box; height: 100%; padding: 28px 54px 58px; }
+    .reveal h1, .reveal h2, .reveal h3, .reveal h4 { color: var(--ink); font-weight: 760; letter-spacing: -0.045em; text-transform: none; line-height: 1.04; margin: 0 0 .28em; }
+    .reveal h1 { font-size: 2.45em; }
+    .reveal h2 { font-size: 1.78em; max-width: 1150px; }
+    .reveal h3 { font-size: 1.02em; }
+    .reveal p { margin: .35em 0; line-height: 1.3; }
+    .reveal ul { display: block; margin: .3em 0 0 1.05em; }
+    .reveal li { margin: .23em 0; line-height: 1.23; }
+    .reveal strong { color: var(--lime); font-weight: 760; }
+    .reveal a { color: var(--cyan); text-decoration: none; }
+    .reveal a:hover { color: var(--lime); }
+    .reveal code, .reveal pre { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .reveal pre { width: 100%; margin: .5em 0; box-shadow: none; border: 1px solid var(--line); border-radius: 16px; background: #070a10; }
+    .reveal pre code { max-height: 420px; padding: 24px; font-size: .56em; line-height: 1.5; }
+    .reveal .progress { height: 4px; color: var(--lime); }
+    .reveal .controls { color: var(--lime); }
+    .reveal .slide-number { color: var(--muted); background: transparent; font-size: 13px; }
+    .eyebrow { color: var(--lime); font: 700 15px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .16em; margin-bottom: 18px; }
+    .sub { color: var(--muted); font-size: .74em; max-width: 920px; line-height: 1.35; }
+    .accent { color: var(--lime); }
+    .cyan { color: var(--cyan); }
+    .violet { color: var(--violet); }
+    .orange { color: var(--orange); }
+    .red { color: var(--red); }
+    .tiny { font-size: .52em; color: var(--muted); }
+    .micro { font-size: .42em; color: var(--muted); }
+    .muted { color: var(--muted); }
+    .center { text-align: center !important; }
+    .right { text-align: right; }
+    .mt { margin-top: 1em !important; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: stretch; margin-top: 26px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: stretch; margin-top: 26px; }
+    .panel { background: linear-gradient(145deg, rgba(23,30,46,.92), rgba(15,20,32,.92)); border: 1px solid var(--line); border-radius: 20px; padding: 22px 26px; min-height: 120px; }
+    .panel p { color: var(--muted); font-size: .69em; }
+    .panel h3 { margin-bottom: .35em; }
+    .panel .big { font-size: 1.05em; font-weight: 750; line-height: 1.05; }
+    .tag { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 7px 13px; margin: 5px 6px 0 0; color: var(--muted); font: 600 .44em ui-monospace, monospace; letter-spacing: .03em; }
+    .tag.lime { color: var(--lime); border-color: rgba(197,243,106,.45); }
+    .tag.cyan { color: var(--cyan); border-color: rgba(121,220,242,.45); }
+    .tag.violet { color: var(--violet); border-color: rgba(173,151,255,.45); }
+    .flow { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 24px 0; }
+    .node { background: var(--panel); border: 1px solid var(--line); border-radius: 15px; padding: 17px 18px; min-width: 145px; text-align: center; font-size: .57em; line-height: 1.25; }
+    .node small { display: block; color: var(--muted); font-size: .78em; margin-top: 6px; }
+    .node.limebox { border-color: rgba(197,243,106,.6); box-shadow: 0 0 28px rgba(197,243,106,.08); }
+    .node.cyanbox { border-color: rgba(121,220,242,.6); }
+    .node.violetbox { border-color: rgba(173,151,255,.6); }
+    .arrow { color: var(--lime); font-size: .95em; font-weight: 800; }
+    .diagram { width: 100%; height: auto; max-height: 470px; display: block; margin: 12px auto 0; }
+    .diagram text { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+    .diagram .mono { font-family: ui-monospace, monospace; }
+    .callout { border-left: 5px solid var(--lime); padding: 9px 18px; margin-top: 22px; color: var(--ink); background: rgba(197,243,106,.055); font-size: .78em; }
+    .callout.cyanline { border-color: var(--cyan); background: rgba(121,220,242,.055); }
+    .callout.orangeLine { border-color: var(--orange); background: rgba(255,173,121,.055); }
+    .quote { font-size: 1.36em; font-weight: 720; line-height: 1.1; max-width: 1050px; }
+    .status { display: inline-block; font: 700 .38em ui-monospace, monospace; color: var(--lime); border: 1px solid rgba(197,243,106,.45); border-radius: 7px; padding: 5px 8px; vertical-align: middle; margin-left: 8px; }
+    .status.todo { color: var(--orange); border-color: rgba(255,173,121,.5); }
+    .slide-footer { position: absolute; bottom: 18px; left: 54px; right: 54px; display: flex; justify-content: space-between; color: #78839a; font: 600 12px ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; }
+    .hero-grid { display: grid; grid-template-columns: 1.08fr .92fr; gap: 26px; align-items: center; height: 100%; }
+    .hero-art { border: 1px solid var(--line); border-radius: 28px; background: radial-gradient(circle at 50% 40%, rgba(121,220,242,.12), transparent 55%), linear-gradient(145deg, #121a2a, #080b12); padding: 12px; }
+    .hero-art svg { width: 100%; height: auto; display: block; }
+    .big-number { font: 800 2.4em ui-monospace, monospace; color: var(--lime); line-height: .95; }
+    .memeline { color: var(--muted); font-size: .68em; }
+    .memeline b { color: var(--lime); }
+    .divider { display: flex; align-items: center; gap: 14px; color: var(--muted); font: 600 .45em ui-monospace, monospace; text-transform: uppercase; letter-spacing: .14em; margin: 22px 0; }
+    .divider:after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .ticks { display: flex; gap: 7px; margin-top: 18px; }
+    .ticks span { width: 34px; height: 5px; background: var(--line); border-radius: 99px; }
+    .ticks span.on { background: var(--lime); }
+    .two-col-code { display: grid; grid-template-columns: .9fr 1.1fr; gap: 22px; align-items: center; }
+    .numbered { display: grid; grid-template-columns: 42px 1fr; gap: 14px; align-items: start; margin: 13px 0; }
+    .numbered .num { color: var(--lime); font: 700 .75em ui-monospace, monospace; padding-top: 3px; }
+    .numbered p { font-size: .7em; color: var(--muted); margin: 0; }
+    .numbered b { color: var(--ink); }
+    .pillrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .pill { font: 700 .42em ui-monospace, monospace; border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; color: var(--muted); }
+    .pill.good { color: var(--lime); border-color: rgba(197,243,106,.45); }
+    .pill.next { color: var(--orange); border-color: rgba(255,173,121,.45); }
+    .animated-dash { stroke-dasharray: 8 10; animation: dash 2.8s linear infinite; }
+    @keyframes dash { to { stroke-dashoffset: -72; } }
+    @keyframes glow { 0%,100% { opacity: .48; } 50% { opacity: 1; } }
+    .pulse { animation: glow 2.2s ease-in-out infinite; }
+    .reveal .fragment.visible { opacity: 1; }
+    .reveal .fragment.fade-up { transform: translateY(18px); }
+    .reveal .fragment.fade-up.visible { transform: translateY(0); }
+    .reveal .slides section .fragment.current-visible { opacity: 1; visibility: visible; }
+    .qr-placeholder { display:flex; align-items:center; justify-content:center; width:150px; height:150px; border:1px dashed #61708a; border-radius:16px; color:var(--muted); font:600 12px ui-monospace, monospace; text-align:center; }
+    @media (max-width: 900px) {
+      .reveal .slides section { padding: 20px 24px 54px; }
+      .hero-grid, .grid2, .grid3, .two-col-code { grid-template-columns: 1fr; }
+      .hero-art { display:none; }
+      .node { min-width: 100px; padding: 12px 10px; }
+      .slide-footer { left:24px; right:24px; }
+    }
+  </style>
+</head>
+<body>
+<div class="reveal">
+  <div class="slides">
+
+    <section data-transition="zoom">
+      <div class="hero-grid">
+        <div>
+          <div class="eyebrow">Linux · networking · eBPF</div>
+          <h1>Make apps<br><span class="accent">proxyable.</span></h1>
+          <p class="sub" style="font-size:.92em; margin-top:22px;">From HTTP CONNECT to Linux connection interception — introducing Proxyjail.</p>
+          <div class="pillrow" style="margin-top:34px;">
+            <span class="pill good">40 MIN TECH TALK</span>
+            <span class="pill">PROXY PROTOCOLS</span>
+            <span class="pill">LINUX TRAFFIC CAPTURE</span>
+          </div>
+        </div>
+        <div class="hero-art">
+          <svg viewBox="0 0 620 500" role="img" aria-label="Abstract network diagram showing application traffic passing through an interception layer and proxy">
+            <defs>
+              <linearGradient id="heroLine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#79dcf2"/><stop offset="1" stop-color="#c5f36a"/></linearGradient>
+              <filter id="soft"><feGaussianBlur stdDeviation="9"/></filter>
+            </defs>
+            <circle cx="300" cy="250" r="190" fill="#79dcf2" opacity=".05" filter="url(#soft)"/>
+            <path d="M125 110 C250 110 230 220 310 220 S390 110 500 110" fill="none" stroke="url(#heroLine)" stroke-width="5" stroke-linecap="round" class="animated-dash"/>
+            <path d="M125 390 C250 390 230 280 310 280 S390 390 500 390" fill="none" stroke="#ad97ff" stroke-width="4" stroke-linecap="round" opacity=".8"/>
+            <path d="M310 222 V278" stroke="#c5f36a" stroke-width="5" stroke-linecap="round"/>
+            <rect x="55" y="72" width="145" height="76" rx="17" fill="#151e30" stroke="#79dcf2" stroke-width="2"/>
+            <text x="127" y="104" text-anchor="middle" fill="#f3f5fa" font-size="17" font-weight="700">APPLICATION</text><text x="127" y="126" text-anchor="middle" fill="#a6afc2" font-size="12">connect()</text>
+            <rect x="235" y="205" width="150" height="90" rx="19" fill="#202b3c" stroke="#c5f36a" stroke-width="2.5"/>
+            <text x="310" y="242" text-anchor="middle" fill="#c5f36a" font-size="18" font-weight="800">eBPF</text><text x="310" y="264" text-anchor="middle" fill="#a6afc2" font-size="12">connection seam</text>
+            <rect x="430" y="72" width="145" height="76" rx="17" fill="#151e30" stroke="#c5f36a" stroke-width="2"/>
+            <text x="502" y="104" text-anchor="middle" fill="#f3f5fa" font-size="17" font-weight="700">PROXY</text><text x="502" y="126" text-anchor="middle" fill="#a6afc2" font-size="12">CONNECT tunnel</text>
+            <rect x="430" y="352" width="145" height="76" rx="17" fill="#151e30" stroke="#ad97ff" stroke-width="2"/>
+            <text x="502" y="384" text-anchor="middle" fill="#f3f5fa" font-size="17" font-weight="700">ORIGIN</text><text x="502" y="406" text-anchor="middle" fill="#a6afc2" font-size="12">destination</text>
+            <circle cx="310" cy="250" r="8" fill="#c5f36a" class="pulse"/>
+            <text x="310" y="468" text-anchor="middle" fill="#79859d" font-size="12" letter-spacing="3">ROUTE THE CONNECTION — NOT THE APPLICATION</text>
+          </svg>
+        </div>
+      </div>
+      <aside class="notes">[0:30] Open with the central promise: applications should not need to understand proxy configuration for us to route their outbound TCP connections through a proxy. The talk moves from protocol basics, to Linux interception points, to the current Proxyjail prototype and ways to help.</aside>
+      <div class="slide-footer"><span>PROXYJAIL</span><span>01 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">The problem</div>
+      <h2>Every application has its own idea of <span class="accent">networking.</span></h2>
+      <div class="grid2">
+        <div class="panel">
+          <h3 class="cyan">The happy path</h3>
+          <div class="flow"><div class="node cyanbox">Application</div><div class="arrow">→</div><div class="node">HTTP_PROXY</div><div class="arrow">→</div><div class="node">Proxy</div></div>
+          <p>The application knows the proxy protocol and honors its configuration.</p>
+        </div>
+        <div class="panel">
+          <h3 class="orange">The real world</h3>
+          <div class="flow"><div class="node">Application</div><div class="arrow">→</div><div class="node" style="border-color:rgba(255,173,121,.6)">Direct socket</div><div class="arrow">→</div><div class="node">Internet</div></div>
+          <p>Some tools ignore environment variables, lack proxy support, or use different networking stacks.</p>
+        </div>
+      </div>
+      <p class="quote mt">Can we change the <span class="accent">path</span> without changing the app?</p>
+      <p class="memeline">APP: “I ignore HTTP_PROXY.” &nbsp; KERNEL: “Hold my cgroup.”</p>
+      <aside class="notes">[1:00] Explain the motivation with familiar examples: package managers, build tools, language runtimes, command-line utilities and custom applications do not all implement proxy support consistently. Environment variables are conventions, not a kernel-level guarantee. We want to move the decision to a layer that can see the connection regardless of the app's HTTP library.</aside>
+      <div class="slide-footer"><span>01 — WHY PROXIES</span><span>02 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">01 / Proxy basics</div>
+      <h2>A proxy is an endpoint that <span class="accent">relays</span> a request.</h2>
+      <div class="grid2">
+        <div class="panel fragment fade-up">
+          <div class="eyebrow cyan">Explicit proxy</div>
+          <div class="big">The client knows.</div>
+          <p>Client connects to the proxy and speaks its protocol: HTTP request forwarding or CONNECT.</p>
+        </div>
+        <div class="panel fragment fade-up">
+          <div class="eyebrow violet">Transparent interception</div>
+          <div class="big">The client thinks direct.</div>
+          <p>Some lower layer redirects or steers the connection to a proxy without app-level configuration.</p>
+        </div>
+      </div>
+      <div class="callout">Keep the concepts separate: <strong>proxy protocol</strong> is how the relay is used; <strong>capture mechanism</strong> is how traffic reaches it.</div>
+      <aside class="notes">[1:00] This distinction frames the entire talk. Forward proxy and CONNECT describe the conversation between a client and proxy. LD_PRELOAD, nftables, gVisor and eBPF are different ways to steer a workload to the proxy. Proxyjail is about the latter, and currently uses HTTP CONNECT on the upstream leg.</aside>
+      <div class="slide-footer"><span>01 — WHY PROXIES</span><span>03 / 26</span></div>
+    </section>
+
+    <section data-transition="slide" data-auto-animate>
+      <div class="eyebrow">Forward proxy</div>
+      <h2>The client addresses the <span class="cyan">proxy</span>, not the origin.</h2>
+      <svg class="diagram" viewBox="0 0 1200 420" role="img" aria-label="Forward proxy request flow">
+        <defs><marker id="arrA" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0 0 L9 3 L0 6" fill="none" stroke="#c5f36a" stroke-width="1.5"/></marker></defs>
+        <rect x="55" y="105" width="225" height="170" rx="22" fill="#141c2b" stroke="#79dcf2" stroke-width="2"/>
+        <rect x="488" y="105" width="225" height="170" rx="22" fill="#141c2b" stroke="#c5f36a" stroke-width="2"/>
+        <rect x="920" y="105" width="225" height="170" rx="22" fill="#141c2b" stroke="#ad97ff" stroke-width="2"/>
+        <text x="167" y="167" text-anchor="middle" fill="#f3f5fa" font-size="28" font-weight="700">CLIENT</text><text x="167" y="201" text-anchor="middle" fill="#a6afc2" font-size="18">curl / app</text>
+        <text x="600" y="167" text-anchor="middle" fill="#f3f5fa" font-size="28" font-weight="700">PROXY</text><text x="600" y="201" text-anchor="middle" fill="#a6afc2" font-size="18">proxy.example:8080</text>
+        <text x="1032" y="167" text-anchor="middle" fill="#f3f5fa" font-size="28" font-weight="700">ORIGIN</text><text x="1032" y="201" text-anchor="middle" fill="#a6afc2" font-size="18">example.com:80</text>
+        <path d="M280 190 H480" stroke="#c5f36a" stroke-width="5" marker-end="url(#arrA)"/><path d="M713 190 H912" stroke="#c5f36a" stroke-width="5" marker-end="url(#arrA)"/>
+        <text x="380" y="153" text-anchor="middle" fill="#79dcf2" font-size="17" class="mono">GET http://example.com/</text>
+        <text x="812" y="153" text-anchor="middle" fill="#a6afc2" font-size="17">new upstream TCP</text>
+        <path d="M912 235 H713" stroke="#ad97ff" stroke-width="3" stroke-dasharray="8 7"/><path d="M480 235 H280" stroke="#ad97ff" stroke-width="3" stroke-dasharray="8 7"/>
+        <text x="600" y="335" text-anchor="middle" fill="#a6afc2" font-size="18">The proxy receives an HTTP request with an absolute URI.</text>
+        <text x="600" y="370" text-anchor="middle" fill="#77849d" font-size="14" class="mono">curl -x http://proxy:8080 http://example.com/</text>
+      </svg>
+      <aside class="notes">[1:30] Describe the basic HTTP forward proxy. The client opens a TCP connection to the proxy and sends an absolute-form request target. The proxy creates its own upstream connection, forwards the request and returns the response. This is straightforward for plain HTTP. For HTTPS, the usual HTTP proxy mechanism is CONNECT, which creates a tunnel first.</aside>
+      <div class="slide-footer"><span>01 — WHY PROXIES</span><span>04 / 26</span></div>
+    </section>
+
+    <section data-transition="fade" data-auto-animate>
+      <div class="eyebrow">HTTPS through an HTTP proxy</div>
+      <h2><span class="accent">CONNECT</span> asks for a tunnel. TLS happens inside it.</h2>
+      <svg class="diagram" viewBox="0 0 1200 440" role="img" aria-label="HTTP CONNECT sequence between client, proxy, and origin">
+        <rect x="70" y="70" width="245" height="320" rx="22" fill="#131b2b" stroke="#79dcf2" stroke-width="2"/>
+        <rect x="478" y="70" width="245" height="320" rx="22" fill="#131b2b" stroke="#c5f36a" stroke-width="2"/>
+        <rect x="885" y="70" width="245" height="320" rx="22" fill="#131b2b" stroke="#ad97ff" stroke-width="2"/>
+        <text x="192" y="112" text-anchor="middle" fill="#f3f5fa" font-size="25" font-weight="700">CLIENT</text><text x="600" y="112" text-anchor="middle" fill="#f3f5fa" font-size="25" font-weight="700">PROXY</text><text x="1007" y="112" text-anchor="middle" fill="#f3f5fa" font-size="25" font-weight="700">ORIGIN</text>
+        <path d="M192 135 V357 M600 135 V357 M1007 135 V357" stroke="#39445a" stroke-width="2" stroke-dasharray="4 8"/>
+        <path d="M203 165 H588" stroke="#c5f36a" stroke-width="3"/><path d="M588 165 l-12 -7 v14 z" fill="#c5f36a"/>
+        <text x="395" y="151" text-anchor="middle" fill="#c5f36a" font-size="17" class="mono">CONNECT example.com:443</text>
+        <path d="M588 210 H203" stroke="#79dcf2" stroke-width="3"/><path d="M203 210 l12 -7 v14 z" fill="#79dcf2"/>
+        <text x="395" y="198" text-anchor="middle" fill="#79dcf2" font-size="17" class="mono">200 Connection Established</text>
+        <path d="M612 255 H995" stroke="#ad97ff" stroke-width="3"/><path d="M995 255 l-12 -7 v14 z" fill="#ad97ff"/>
+        <path d="M995 290 H612" stroke="#ad97ff" stroke-width="3"/><path d="M612 290 l12 -7 v14 z" fill="#ad97ff"/>
+        <text x="804" y="244" text-anchor="middle" fill="#ad97ff" font-size="15">TLS handshake</text>
+        <path d="M203 335 H588" stroke="#ffad79" stroke-width="5" stroke-dasharray="10 6"/><path d="M588 335 l-12 -7 v14 z" fill="#ffad79"/>
+        <text x="395" y="323" text-anchor="middle" fill="#ffad79" font-size="15">encrypted application bytes</text>
+        <text x="804" y="370" text-anchor="middle" fill="#a6afc2" font-size="14">Tunnel carries bytes; proxy doesn't terminate TLS.</text>
+      </svg>
+      <div class="callout cyanline">After <strong>200</strong>, the proxy becomes a bidirectional byte relay. It is not a TLS man-in-the-middle.</div>
+      <aside class="notes">[2:00] Walk the sequence: client TCP to proxy; CONNECT authority with the host and port; successful 2xx response; then TLS ClientHello and encrypted application data flow through the tunnel. A CONNECT proxy can see the target authority and connection metadata, but without TLS interception it cannot read the encrypted application payload. This is the protocol Proxyjail's current runtime implements.</aside>
+      <div class="slide-footer"><span>01 — WHY PROXIES</span><span>05 / 26</span></div>
+    </section>
+
+    <section data-transition="convex">
+      <div class="eyebrow">02 / Linux traffic capture</div>
+      <h2>Now the harder question: <span class="accent">where</span> do we intercept?</h2>
+      <p class="sub">The same TCP connection can be observed at different layers — with very different trade-offs.</p>
+      <div class="flow mt">
+        <div class="node cyanbox">Application<br><small>library / runtime</small></div><div class="arrow">↓</div>
+        <div class="node">System call<br><small>connect(2)</small></div><div class="arrow">↓</div>
+        <div class="node limebox">Socket layer<br><small>cgroup hooks</small></div><div class="arrow">↓</div>
+        <div class="node violetbox">Netfilter<br><small>packet path</small></div><div class="arrow">↓</div>
+        <div class="node">Network device<br><small>TC / XDP</small></div>
+      </div>
+      <p class="tiny center">Higher layers know more about the process. Lower layers see more of the packet path.</p>
+      <aside class="notes">[0:45] Transition from protocol to capture. Draw attention to the word seam. We are not forced to capture Ethernet frames if our requirement is to steer TCP connect calls. Pick the highest layer that has the information and scope we need, while accounting for what it cannot observe.</aside>
+      <div class="slide-footer"><span>02 — LINUX CAPTURE</span><span>06 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Interception map</div>
+      <h2>Four approaches. Four different <span class="accent">boundaries.</span></h2>
+      <div class="grid2">
+        <div class="panel fragment fade-up"><h3 class="cyan">LD_PRELOAD</h3><div class="big">Library boundary</div><p>Wrap libc functions such as <code>connect()</code> in dynamically linked processes.</p></div>
+        <div class="panel fragment fade-up"><h3 class="orange">nftables / iptables</h3><div class="big">Packet path</div><p>Redirect or transparently steer packets using Netfilter hooks and policy routing.</p></div>
+        <div class="panel fragment fade-up"><h3 class="violet">gVisor</h3><div class="big">User-space kernel</div><p>Run a workload behind a user-space network stack that owns its networking boundary.</p></div>
+        <div class="panel fragment fade-up"><h3 class="accent">eBPF cgroup</h3><div class="big">Socket boundary</div><p>Observe or rewrite connection intent, scoped to a cgroup.</p></div>
+      </div>
+      <aside class="notes">[1:15] Give the audience the map before details. The approaches are not interchangeable. LD_PRELOAD is convenient at the process runtime boundary. Netfilter is lower, in the packet path. gVisor changes where the workload's kernel interface is implemented. cgroup eBPF is a socket-level hook associated with a cgroup and can rewrite connection addresses before normal packet processing.</aside>
+      <div class="slide-footer"><span>02 — LINUX CAPTURE</span><span>07 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Approach 1 / LD_PRELOAD</div>
+      <h2>Intercept the function call — <span class="orange">not the whole system.</span></h2>
+      <div class="two-col-code">
+        <svg class="diagram" viewBox="0 0 560 390" role="img" aria-label="LD_PRELOAD interposes between an application and libc connect">
+          <rect x="100" y="25" width="360" height="70" rx="15" fill="#151e30" stroke="#79dcf2" stroke-width="2"/><text x="280" y="68" fill="#f3f5fa" text-anchor="middle" font-size="23" font-weight="700">Application</text>
+          <path d="M280 95 V140" stroke="#c5f36a" stroke-width="3"/><path d="M271 131 l9 12 l9 -12" fill="none" stroke="#c5f36a" stroke-width="3"/>
+          <rect x="100" y="145" width="360" height="82" rx="15" fill="#24213b" stroke="#ad97ff" stroke-width="2"/><text x="280" y="178" fill="#ad97ff" text-anchor="middle" font-size="22" font-weight="700">LD_PRELOAD wrapper</text><text x="280" y="202" fill="#a6afc2" text-anchor="middle" font-size="14">connect() / getaddrinfo()</text>
+          <path d="M280 227 V274" stroke="#c5f36a" stroke-width="3"/><path d="M271 265 l9 12 l9 -12" fill="none" stroke="#c5f36a" stroke-width="3"/>
+          <rect x="100" y="280" width="360" height="70" rx="15" fill="#151e30" stroke="#c5f36a" stroke-width="2"/><text x="280" y="323" fill="#f3f5fa" text-anchor="middle" font-size="23" font-weight="700">Kernel connect()</text>
+        </svg>
+        <div>
+          <pre><code class="language-c">int connect(int fd,
+            const struct sockaddr *addr,
+            socklen_t len) {
+    // inspect / rewrite / proxy
+    return real_connect(fd, addr, len);
+}</code></pre>
+          <p class="tiny">Conceptual wrapper — not Proxyjail code.</p>
+          <div class="callout orangeLine">It only sees calls that pass through the interposed dynamic symbols.</div>
+        </div>
+      </div>
+      <aside class="notes">[1:30] Explain the basic interposition trick: the dynamic loader resolves symbols to a preload library first, and the wrapper can inspect or replace selected libc calls before calling the real function. Proxychains uses this family of techniques. It is useful for developer tooling and quick experiments, but it is not a universal hook into every network operation.</aside>
+      <div class="slide-footer"><span>02 — LINUX CAPTURE</span><span>08 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">LD_PRELOAD / limitations</div>
+      <h2>It is powerful — but only where the loader can <span class="orange">reach.</span></h2>
+      <div class="grid2">
+        <div class="panel">
+          <h3 class="accent">Good fit</h3>
+          <ul><li>Fast process-local experiments</li><li>Dynamic binaries using wrapped libc symbols</li><li>Application-level proxy compatibility</li></ul>
+        </div>
+        <div class="panel">
+          <h3 class="red">Blind spots</h3>
+          <ul><li>Static binaries or direct syscalls</li><li>Runtimes that bypass the expected libc path</li><li>Secure-execution restrictions and privilege boundaries</li></ul>
+        </div>
+      </div>
+      <p class="quote mt">A hook is only universal inside the boundary it actually <span class="accent">controls.</span></p>
+      <aside class="notes">[1:30] Be careful not to say LD_PRELOAD is useless or always unsafe. It is a reasonable tool when the binary and runtime are under your control. It becomes fragile as a system-wide policy because not every program uses the same dynamic symbols and some execution modes restrict preload behavior. Some language runtimes make syscalls without routing through the exact libc function you intercept.</aside>
+      <div class="slide-footer"><span>02 — LINUX CAPTURE</span><span>09 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Approach 2 / Netfilter</div>
+      <h2>Redirect in the packet path with <span class="orange">Netfilter.</span></h2>
+      <svg class="diagram" viewBox="0 0 1160 370" role="img" aria-label="Netfilter OUTPUT chain redirecting local traffic to a local proxy">
+        <rect x="40" y="100" width="200" height="130" rx="18" fill="#141c2b" stroke="#79dcf2" stroke-width="2"/><text x="140" y="153" fill="#f3f5fa" font-size="24" font-weight="700" text-anchor="middle">Process</text><text x="140" y="185" fill="#a6afc2" font-size="16" text-anchor="middle">local socket</text>
+        <path d="M240 165 H360" stroke="#c5f36a" stroke-width="4"/><path d="M350 156 l12 9 -12 9" fill="none" stroke="#c5f36a" stroke-width="3"/>
+        <rect x="370" y="75" width="260" height="180" rx="20" fill="#202a3c" stroke="#ffad79" stroke-width="2.5"/><text x="500" y="125" fill="#ffad79" font-size="25" text-anchor="middle" font-weight="700">Netfilter OUTPUT</text><text x="500" y="160" fill="#f3f5fa" font-size="18" text-anchor="middle">nftables / iptables</text><text x="500" y="197" fill="#a6afc2" font-size="15" text-anchor="middle">match · mark · redirect</text>
+        <path d="M630 165 H760" stroke="#c5f36a" stroke-width="4"/><path d="M750 156 l12 9 -12 9" fill="none" stroke="#c5f36a" stroke-width="3"/>
+        <rect x="770" y="100" width="200" height="130" rx="18" fill="#141c2b" stroke="#c5f36a" stroke-width="2"/><text x="870" y="153" fill="#f3f5fa" font-size="24" font-weight="700" text-anchor="middle">Local proxy</text><text x="870" y="185" fill="#a6afc2" font-size="16" text-anchor="middle">transparent socket</text>
+        <path d="M970 165 H1080" stroke="#ad97ff" stroke-width="4" stroke-dasharray="7 7"/><text x="1080" y="145" fill="#ad97ff" font-size="14" text-anchor="end">upstream</text>
+        <text x="500" y="300" fill="#a6afc2" font-size="16" text-anchor="middle">REDIRECT changes local destination</text><text x="870" y="300" fill="#a6afc2" font-size="16" text-anchor="middle">TPROXY preserves original destination</text>
+      </svg>
+      <div class="pillrow"><span class="pill">REDIRECT</span><span class="pill">TPROXY</span><span class="pill">MARK + POLICY ROUTING</span><span class="pill">UID / CGROUP MATCHES</span></div>
+      <aside class="notes">[1:30] Distinguish REDIRECT and TPROXY. REDIRECT is a NAT target that sends packets to a local socket and changes the destination seen by that socket; a transparent proxy often needs to recover the original destination. TPROXY can deliver to a local transparent socket while preserving the original destination, but needs policy routing and socket setup. Netfilter works in the packet path, which gives broad packet-level control but also makes rules and routing behavior more complex. Scope can be restricted with appropriate matches, but be precise about which match is available at which hook.</aside>
+      <div class="slide-footer"><span>02 — LINUX CAPTURE</span><span>10 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Approach 3 / gVisor</div>
+      <h2>With gVisor, the networking boundary moves <span class="violet">into user space.</span></h2>
+      <svg class="diagram" viewBox="0 0 1120 360" role="img" aria-label="Application running inside gVisor sandbox and using user-space network stack">
+        <rect x="65" y="45" width="990" height="245" rx="26" fill="#111725" stroke="#ad97ff" stroke-width="2.5" stroke-dasharray="10 8"/>
+        <text x="95" y="82" fill="#ad97ff" font-size="18" font-weight="700">gVisor sandbox</text>
+        <rect x="120" y="120" width="220" height="105" rx="17" fill="#1b2638" stroke="#79dcf2" stroke-width="2"/><text x="230" y="166" fill="#f3f5fa" font-size="24" font-weight="700" text-anchor="middle">Application</text><text x="230" y="195" fill="#a6afc2" font-size="15" text-anchor="middle">syscall interface</text>
+        <path d="M340 172 H440" stroke="#c5f36a" stroke-width="4"/><path d="M430 163 l12 9 -12 9" fill="none" stroke="#c5f36a" stroke-width="3"/>
+        <rect x="450" y="105" width="270" height="135" rx="19" fill="#28213d" stroke="#ad97ff" stroke-width="2.5"/><text x="585" y="151" fill="#ad97ff" font-size="24" font-weight="700" text-anchor="middle">Sentry + netstack</text><text x="585" y="183" fill="#f3f5fa" font-size="17" text-anchor="middle">user-space networking</text><text x="585" y="209" fill="#a6afc2" font-size="14" text-anchor="middle">network endpoint / policy</text>
+        <path d="M720 172 H820" stroke="#c5f36a" stroke-width="4"/><path d="M810 163 l12 9 -12 9" fill="none" stroke="#c5f36a" stroke-width="3"/>
+        <rect x="830" y="120" width="175" height="105" rx="17" fill="#1b2638" stroke="#c5f36a" stroke-width="2"/><text x="917" y="166" fill="#f3f5fa" font-size="23" font-weight="700" text-anchor="middle">Host network</text><text x="917" y="195" fill="#a6afc2" font-size="15" text-anchor="middle">controlled egress</text>
+        <text x="560" y="330" fill="#a6afc2" font-size="16" text-anchor="middle">Great when the workload is launched inside the sandbox — not a hook for arbitrary host PIDs.</text>
+      </svg>
+      <aside class="notes">[1:00] gVisor provides a user-space kernel interface and network stack for workloads that run inside its sandbox. That means it can control network behavior at the sandbox boundary. It is not a generic way to attach to any already-running host process. It changes the execution environment, which is a good fit for sandboxing and containerized workloads, but a different trade-off from attaching a host cgroup hook.</aside>
+      <div class="slide-footer"><span>02 — LINUX CAPTURE</span><span>11 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Approach 4 / eBPF cgroup</div>
+      <h2>Hook the <span class="accent">connect()</span> intent before packets exist.</h2>
+      <div class="two-col-code">
+        <svg class="diagram" viewBox="0 0 560 390" role="img" aria-label="cgroup connect4 hook rewriting a socket destination before routing">
+          <rect x="72" y="22" width="416" height="70" rx="15" fill="#151e30" stroke="#79dcf2" stroke-width="2"/><text x="280" y="65" fill="#f3f5fa" font-size="23" text-anchor="middle" font-weight="700">connect(fd, origin:443)</text>
+          <path d="M280 92 V142" stroke="#c5f36a" stroke-width="3"/><path d="M271 133 l9 12 9 -12" fill="none" stroke="#c5f36a" stroke-width="3"/>
+          <rect x="72" y="148" width="416" height="92" rx="16" fill="#202b3c" stroke="#c5f36a" stroke-width="2.5"/><text x="280" y="185" fill="#c5f36a" font-size="25" text-anchor="middle" font-weight="700">cgroup/connect4</text><text x="280" y="212" fill="#a6afc2" font-size="15" text-anchor="middle">inspect / record / rewrite IPv4 destination</text>
+          <path d="M280 240 V286" stroke="#c5f36a" stroke-width="3"/><path d="M271 277 l9 12 9 -12" fill="none" stroke="#c5f36a" stroke-width="3"/>
+          <rect x="72" y="292" width="416" height="70" rx="15" fill="#151e30" stroke="#ad97ff" stroke-width="2"/><text x="280" y="335" fill="#f3f5fa" font-size="22" text-anchor="middle" font-weight="700">connect(local-proxy:ephemeral)</text>
+        </svg>
+        <div>
+          <div class="numbered"><div class="num">01</div><p><b>Scope</b> the program to a cgroup.</p></div>
+          <div class="numbered"><div class="num">02</div><p><b>Inspect</b> socket destination at connect time.</p></div>
+          <div class="numbered"><div class="num">03</div><p><b>Rewrite</b> the IPv4 address and port.</p></div>
+          <div class="numbered"><div class="num">04</div><p><b>Continue</b> through normal kernel networking.</p></div>
+          <div class="callout">This is a <strong>socket-address hook</strong>, not packet payload inspection.</div>
+        </div>
+      </div>
+      <aside class="notes">[1:45] cgroup/connect4 runs on IPv4 connection attempts associated with the cgroup. The program can inspect and rewrite the destination address and port in the socket context before normal route and packet processing. This is an excellent seam for redirecting TCP connection intent to a local proxy. It doesn't inspect the application data stream and it is not a substitute for TC/XDP when you need packet-level visibility.</aside>
+      <div class="slide-footer"><span>02 — LINUX CAPTURE</span><span>12 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Choosing the seam</div>
+      <h2>Match the mechanism to the <span class="accent">scope.</span></h2>
+      <div class="grid2">
+        <div class="panel"><h3 class="cyan">LD_PRELOAD</h3><p><b>Scope:</b> a process and its dynamic symbols.</p><p><b>Trade-off:</b> easy to prototype; incomplete coverage.</p></div>
+        <div class="panel"><h3 class="orange">Netfilter</h3><p><b>Scope:</b> packets and routing paths.</p><p><b>Trade-off:</b> flexible; rule and policy-routing complexity.</p></div>
+        <div class="panel"><h3 class="violet">gVisor</h3><p><b>Scope:</b> workloads inside the sandbox.</p><p><b>Trade-off:</b> strong boundary; workload must run there.</p></div>
+        <div class="panel"><h3 class="accent">eBPF cgroup</h3><p><b>Scope:</b> socket operations in a cgroup.</p><p><b>Trade-off:</b> kernel-level connection hook; not arbitrary packet capture.</p></div>
+      </div>
+      <aside class="notes">[1:00] Land the comparison in terms of scope, not which tool is universally best. For Proxyjail's initial goal — capturing outbound TCP connect calls from a selected workload and steering them to a proxy — the cgroup socket hook is a natural starting point. Other approaches may be better for other requirements.</aside>
+      <div class="slide-footer"><span>02 — LINUX CAPTURE</span><span>13 / 26</span></div>
+    </section>
+
+    <section data-transition="convex">
+      <div class="eyebrow">The missing piece</div>
+      <h2>Redirecting is easy. Preserving <span class="accent">intent</span> is the hard part.</h2>
+      <div class="grid3">
+        <div class="panel"><div class="big cyan">Who?</div><p>Which workload initiated the connection?</p></div>
+        <div class="panel"><div class="big violet">Where?</div><p>What was the original destination before redirect?</p></div>
+        <div class="panel"><div class="big orange">Which socket?</div><p>Which accepted local TCP stream belongs to that event?</p></div>
+      </div>
+      <p class="quote mt">A local socket without its <span class="accent">original destination</span> is only half a connection.</p>
+      <aside class="notes">[0:45] This is the bridge to the project. Changing the connect destination to localhost only gets bytes to the proxy listener. The userspace runtime must also know the original destination and match the accepted TCP socket to the kernel event. That matching is a core design point in the current implementation.</aside>
+      <div class="slide-footer"><span>03 — PROXYJAIL</span><span>14 / 26</span></div>
+    </section>
+
+    <section data-transition="zoom">
+      <div class="hero-grid">
+        <div>
+          <div class="eyebrow">03 / The project</div>
+          <h1>Proxy<span class="accent">jail</span></h1>
+          <p class="sub" style="font-size:.9em;">A proxychains alternative built with Rust and eBPF.</p>
+          <div class="pillrow" style="margin-top:28px;">
+            <span class="pill good">RUST</span><span class="pill good">eBPF</span><span class="pill">LINUX</span><span class="pill">TCP / IPv4 PROTOTYPE</span>
+          </div>
+          <p class="tiny mt"><a href="https://github.com/erfanara/proxyjail" target="_blank">github.com/erfanara/proxyjail ↗</a></p>
+        </div>
+        <div class="hero-art">
+          <svg viewBox="0 0 560 420" role="img" aria-label="A cgroup-scoped application being connected to a proxy by an eBPF redirect">
+            <rect x="30" y="30" width="500" height="360" rx="26" fill="#101726" stroke="#ad97ff" stroke-width="2" stroke-dasharray="9 8"/>
+            <text x="62" y="68" fill="#ad97ff" font-size="16" font-weight="700">SELECTED CGROUP</text>
+            <rect x="75" y="125" width="165" height="96" rx="18" fill="#192438" stroke="#79dcf2" stroke-width="2"/><text x="157" y="166" text-anchor="middle" fill="#f3f5fa" font-size="21" font-weight="700">Any app</text><text x="157" y="193" text-anchor="middle" fill="#a6afc2" font-size="14">connect()</text>
+            <path d="M240 173 H320" stroke="#c5f36a" stroke-width="4"/><path d="M310 164 l12 9 -12 9" fill="none" stroke="#c5f36a" stroke-width="3"/>
+            <rect x="326" y="120" width="150" height="105" rx="18" fill="#222c40" stroke="#c5f36a" stroke-width="2.5"/><text x="401" y="163" text-anchor="middle" fill="#c5f36a" font-size="22" font-weight="800">Proxyjail</text><text x="401" y="190" text-anchor="middle" fill="#a6afc2" font-size="14">local relay</text>
+            <path d="M401 225 V288" stroke="#ad97ff" stroke-width="3" stroke-dasharray="7 7"/><path d="M391 278 l10 13 10 -13" fill="none" stroke="#ad97ff" stroke-width="3"/>
+            <text x="401" y="324" text-anchor="middle" fill="#f3f5fa" font-size="19">HTTP CONNECT</text><text x="401" y="349" text-anchor="middle" fill="#a6afc2" font-size="14">to upstream proxy</text>
+            <circle cx="280" cy="173" r="8" fill="#c5f36a" class="pulse"/>
+          </svg>
+        </div>
+      </div>
+      <aside class="notes">[1:00] Introduce the project in one sentence and state its scope honestly: it is an early prototype, not a production-ready drop-in replacement yet. Its purpose is to explore proxying application TCP connections at the Linux socket boundary using cgroup eBPF and a Rust userspace relay.</aside>
+      <div class="slide-footer"><span>03 — PROXYJAIL</span><span>15 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Architecture / one picture</div>
+      <h2>One connection, from <span class="cyan">connect()</span> to the origin.</h2>
+      <svg class="diagram" viewBox="0 0 1260 520" role="img" aria-label="Proxyjail architecture: cgroup application redirected to a local listener, eBPF events correlated, then HTTP CONNECT to upstream proxy and TCP relay to origin">
+        <defs>
+          <marker id="arrB" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0 0 L9 3 L0 6" fill="none" stroke="#c5f36a" stroke-width="1.5"/></marker>
+          <marker id="arrC" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0 0 L9 3 L0 6" fill="none" stroke="#79dcf2" stroke-width="1.5"/></marker>
+        </defs>
+        <rect x="30" y="30" width="285" height="430" rx="22" fill="#111927" stroke="#ad97ff" stroke-width="2" stroke-dasharray="9 7"/><text x="60" y="68" fill="#ad97ff" font-size="18" font-weight="700">TARGET CGROUP</text>
+        <rect x="68" y="145" width="210" height="88" rx="16" fill="#1a2639" stroke="#79dcf2" stroke-width="2"/><text x="173" y="180" fill="#f3f5fa" text-anchor="middle" font-size="23" font-weight="700">Application</text><text x="173" y="207" fill="#a6afc2" text-anchor="middle" font-size="15">connect(origin)</text>
+        <rect x="68" y="290" width="210" height="95" rx="16" fill="#202b3c" stroke="#c5f36a" stroke-width="2"/><text x="173" y="326" fill="#c5f36a" text-anchor="middle" font-size="21" font-weight="700">eBPF hooks</text><text x="173" y="352" fill="#a6afc2" text-anchor="middle" font-size="14">connect4 · sockops</text>
+        <path d="M173 233 V280" stroke="#c5f36a" stroke-width="3" marker-end="url(#arrB)"/>
+        <rect x="405" y="90" width="315" height="330" rx="22" fill="#111927" stroke="#c5f36a" stroke-width="2"/><text x="435" y="128" fill="#c5f36a" font-size="18" font-weight="700">USER-SPACE RUNTIME</text>
+        <rect x="455" y="160" width="215" height="72" rx="14" fill="#1a2639" stroke="#79dcf2" stroke-width="2"/><text x="562" y="190" fill="#f3f5fa" text-anchor="middle" font-size="20" font-weight="700">TCP listener</text><text x="562" y="213" fill="#a6afc2" text-anchor="middle" font-size="13">accepted socket</text>
+        <rect x="455" y="280" width="215" height="86" rx="14" fill="#25213a" stroke="#ad97ff" stroke-width="2"/><text x="562" y="315" fill="#f3f5fa" text-anchor="middle" font-size="19" font-weight="700">Correlator</text><text x="562" y="340" fill="#a6afc2" text-anchor="middle" font-size="13">event + peer endpoint</text>
+        <path d="M562 232 V270" stroke="#c5f36a" stroke-width="3" marker-end="url(#arrB)"/>
+        <path d="M278 337 C340 337 365 323 445 323" stroke="#79dcf2" stroke-width="3" fill="none" stroke-dasharray="8 7" marker-end="url(#arrC)"/><text x="360" y="302" fill="#79dcf2" font-size="14" text-anchor="middle">ring buffer event</text>
+        <path d="M278 187 H390 V195 H445" stroke="#c5f36a" stroke-width="3" fill="none" marker-end="url(#arrB)"/><text x="359" y="169" fill="#c5f36a" font-size="14" text-anchor="middle">redirected TCP</text>
+        <rect x="820" y="135" width="185" height="150" rx="18" fill="#1a2639" stroke="#ffad79" stroke-width="2"/><text x="912" y="181" fill="#ffad79" text-anchor="middle" font-size="22" font-weight="700">HTTP proxy</text><text x="912" y="210" fill="#a6afc2" text-anchor="middle" font-size="14">CONNECT target</text><text x="912" y="237" fill="#a6afc2" text-anchor="middle" font-size="14">optional Basic auth</text>
+        <rect x="1080" y="135" width="150" height="150" rx="18" fill="#1a2639" stroke="#ad97ff" stroke-width="2"/><text x="1155" y="181" fill="#f3f5fa" text-anchor="middle" font-size="22" font-weight="700">Origin</text><text x="1155" y="210" fill="#a6afc2" text-anchor="middle" font-size="14">destination</text>
+        <path d="M720 195 H810" stroke="#c5f36a" stroke-width="4" marker-end="url(#arrB)"/><path d="M1005 210 H1070" stroke="#c5f36a" stroke-width="4" marker-end="url(#arrB)"/>
+        <text x="912" y="340" fill="#c5f36a" font-size="16" text-anchor="middle" font-weight="700">Bidirectional TCP relay</text><path d="M810 370 H1005" stroke="#79dcf2" stroke-width="4" stroke-dasharray="8 7"/><path d="M1005 390 H810" stroke="#ad97ff" stroke-width="4" stroke-dasharray="8 7"/>
+        <text x="630" y="490" fill="#78859d" font-size="14" text-anchor="middle" class="mono">SOCKET REDIRECT + EVENT CORRELATION + CONNECT TUNNEL</text>
+      </svg>
+      <aside class="notes">[2:30] Spend time on this picture. The selected cgroup's outbound IPv4 connect is redirected to an ephemeral local listener. The BPF side emits a ring-buffer event containing process and endpoint data. Separately, the userspace listener accepts a TCP socket. The correlator matches those two observations. Once matched, the runtime connects to the original destination through its configured HTTP proxy chain and relays bytes in both directions. The proxy chain currently uses only its first entry.</aside>
+      <div class="slide-footer"><span>03 — PROXYJAIL</span><span>16 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Kernel side</div>
+      <h2>Preserve the original destination while redirecting.</h2>
+      <div class="grid2">
+        <div class="panel">
+          <div class="eyebrow cyan">Before</div>
+          <div class="big">203.0.113.10:443</div>
+          <p>Application asks the kernel to connect to the intended destination.</p>
+        </div>
+        <div class="panel">
+          <div class="eyebrow lime">After cgroup/connect4</div>
+          <div class="big">127.0.0.1:PORT</div>
+          <p>The socket is redirected to Proxyjail's local listener; original intent is retained by the eBPF side channel.</p>
+        </div>
+      </div>
+      <div class="pillrow"><span class="pill good">connect4</span><span class="pill good">getpeername4</span><span class="pill good">sockops</span><span class="pill good">ring buffer</span></div>
+      <div class="callout">This project currently targets the <strong>IPv4 TCP connect path</strong>. It is not yet a general IPv6 / UDP packet-capture engine.</div>
+      <aside class="notes">[1:45] Explain that the cgroup eBPF side attaches connect4, getpeername4 and sockops programs. The code configures a local proxy target, attaches programs to the selected cgroup, and forwards decoded ring-buffer events to the runtime. Avoid implying it currently handles IPv6 or all traffic. The current implemented path is IPv4 connection interception and TCP relay.</aside>
+      <div class="slide-footer"><span>03 — PROXYJAIL</span><span>17 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Userspace side / correlation</div>
+      <h2>Two observations can arrive in <span class="accent">either order.</span></h2>
+      <svg class="diagram" viewBox="0 0 1160 390" role="img" aria-label="Two timelines showing eBPF event and accepted TCP stream arriving in either order and meeting at a correlator">
+        <text x="70" y="65" fill="#79dcf2" font-size="20" font-weight="700">PATH A — eBPF EVENT FIRST</text>
+        <path d="M70 120 H1090" stroke="#39445a" stroke-width="3"/><circle cx="250" cy="120" r="12" fill="#79dcf2"/><circle cx="740" cy="120" r="12" fill="#c5f36a"/><text x="250" y="100" fill="#79dcf2" font-size="16" text-anchor="middle">event</text><text x="740" y="100" fill="#c5f36a" font-size="16" text-anchor="middle">accept()</text><rect x="890" y="90" width="180" height="60" rx="12" fill="#212a3c" stroke="#c5f36a"/><text x="980" y="126" fill="#f3f5fa" font-size="17" text-anchor="middle">MATCH</text>
+        <text x="70" y="220" fill="#ad97ff" font-size="20" font-weight="700">PATH B — TCP ACCEPT FIRST</text>
+        <path d="M70 275 H1090" stroke="#39445a" stroke-width="3"/><circle cx="250" cy="275" r="12" fill="#c5f36a"/><circle cx="740" cy="275" r="12" fill="#79dcf2"/><text x="250" y="255" fill="#c5f36a" font-size="16" text-anchor="middle">accept()</text><text x="740" y="255" fill="#79dcf2" font-size="16" text-anchor="middle">event</text><rect x="890" y="245" width="180" height="60" rx="12" fill="#212a3c" stroke="#c5f36a"/><text x="980" y="281" fill="#f3f5fa" font-size="17" text-anchor="middle">MATCH</text>
+        <text x="580" y="355" fill="#a6afc2" font-size="16" text-anchor="middle">Hold unmatched observations → match by client endpoint → expire stale entries.</text>
+      </svg>
+      <aside class="notes">[1:45] This is a key engineering detail visible in the implementation. An eBPF event and the accepted TCP connection are independent observations; either may appear first. The core correlator stores one side as pending and completes the match when the other arrives. It has a pending timeout and periodic cleanup. Talk about testing both orderings and duplicate/stale observations.</aside>
+      <div class="slide-footer"><span>03 — PROXYJAIL</span><span>18 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Upstream protocol + relay</div>
+      <h2>CONNECT establishes the path. Relay moves the bytes.</h2>
+      <div class="grid2">
+        <div class="panel">
+          <h3 class="cyan">1 — Establish</h3>
+          <pre><code class="language-http">CONNECT 203.0.113.10:443 HTTP/1.1
+Host: 203.0.113.10:443
+
+HTTP/1.1 200 Connection established</code></pre>
+          <p>Optional Basic proxy authentication is supported in the runtime abstraction.</p>
+        </div>
+        <div class="panel">
+          <h3 class="accent">2 — Relay</h3>
+          <div class="flow" style="margin-top:36px"><div class="node cyanbox">Client socket</div><div class="arrow">⇄</div><div class="node limebox">Proxy stream</div></div>
+          <p>Bidirectional byte copying; the proxy tunnel carries TLS as opaque bytes.</p>
+        </div>
+      </div>
+      <div class="callout orangeLine">Current implementation: blocking standard-library relay; two directions use separate OS threads per active connection.</div>
+      <aside class="notes">[1:30] Explain the upstream side. The runtime opens TCP to the HTTP proxy, sends CONNECT with the original destination, optionally adds Basic proxy authorization, accepts a successful 2xx response and then uses the stream as a tunnel. The relay copies in both directions. It does not terminate TLS. The current implementation is intentionally straightforward and blocking, with a thread per relay direction.</aside>
+      <div class="slide-footer"><span>03 — PROXYJAIL</span><span>19 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Repository snapshot / 22 Dec 2026</div>
+      <h2>What is implemented <span class="accent">today?</span></h2>
+      <div class="grid2">
+        <div class="panel">
+          <h3 class="accent">Working pieces</h3>
+          <ul>
+            <li>eBPF <code>cgroup/connect4</code> redirect</li>
+            <li><code>getpeername4</code> + <code>sockops</code> event path</li>
+            <li>Ring-buffer event decoding</li>
+            <li>Event / accepted-socket correlation</li>
+            <li>Blocking TCP relay + HTTP CONNECT</li>
+            <li><code>attach --cgroup</code> path</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h3 class="orange">Still incomplete</h3>
+          <ul>
+            <li><code>run</code> process launch / supervision</li>
+            <li>PID, container and netns attach handlers</li>
+            <li>Daemon mode</li>
+            <li>CLI <code>--proxy</code> wiring</li>
+            <li>Proxy chaining beyond first hop</li>
+            <li>SOCKS5 / UDP support</li>
+          </ul>
+        </div>
+      </div>
+      <p class="tiny">Status taken from the public README and current source on the main branch.</p>
+      <aside class="notes">[2:00] Make this a transparent status slide. The README lists the eBPF redirect, sockops ring-buffer events, getpeername original destination, correlation, blocking relay, HTTP CONNECT and cgroup attachment as implemented. The source shows that run only parses and prints the command, PID/container/netns attach functions are placeholders, daemon is a stub, and proxy CLI arguments are not wired into runtime config. ProxyChain uses only its first proxy. Be explicit that the project is an active prototype.</aside>
+      <div class="slide-footer"><span>03 — PROXYJAIL</span><span>20 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Engineering trade-offs</div>
+      <h2>What we need before calling it <span class="orange">production-ready.</span></h2>
+      <div class="grid3">
+        <div class="panel"><div class="big orange">Backpressure</div><p>Internal mpsc channel and pending set need explicit bounds and overload behavior.</p></div>
+        <div class="panel"><div class="big orange">Lifecycle</div><p>Graceful cancellation, worker shutdown, child-process supervision and daemon cleanup.</p></div>
+        <div class="panel"><div class="big orange">Scale</div><p>Thread-per-connection model, timeouts, connection limits and performance measurement.</p></div>
+      </div>
+      <div class="callout orangeLine">Also: kernel / cgroup-v2 compatibility matrix, IPv6, protocol expansion, and robust tests around event ordering.</div>
+      <aside class="notes">[1:30] Do not hide the known limitations. The README itself calls out the unbounded standard-library channel, pending-item limits and graceful cancellation. The current relay is blocking and uses OS threads. A serious next phase would define queue limits and overload behavior, ensure lifecycle cleanup, add repeatable tests, and measure performance under realistic connection load.</aside>
+      <div class="slide-footer"><span>03 — PROXYJAIL</span><span>21 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Demo / make the path visible</div>
+      <h2>Follow one connection through the system.</h2>
+      <div class="two-col-code">
+        <div>
+          <div class="numbered"><div class="num">01</div><p><b>Build</b> the workspace and eBPF feature.</p></div>
+          <div class="numbered"><div class="num">02</div><p><b>Prepare</b> a disposable cgroup v2 target.</p></div>
+          <div class="numbered"><div class="num">03</div><p><b>Attach</b> Proxyjail to that cgroup.</p></div>
+          <div class="numbered"><div class="num">04</div><p><b>Generate</b> one outbound TCP connection from a process inside it.</p></div>
+          <div class="numbered"><div class="num">05</div><p><b>Observe</b> event, accept, match, CONNECT and relay logs.</p></div>
+        </div>
+        <div>
+          <pre><code class="language-bash">cargo check --workspace
+cargo build -p proxyjail-cli --features ebpf
+
+# Run from a disposable cgroup-v2 test setup:
+sudo ./target/debug/proxyjail-cli \
+  attach --cgroup /sys/fs/cgroup/proxyjail-demo</code></pre>
+          <p class="tiny">The current attach path uses the runtime's default upstream proxy (127.0.0.1:2080). CLI <code>--proxy</code> arguments are not wired yet.</p>
+        </div>
+      </div>
+      <div class="callout orangeLine">Demo safely: use a throwaway cgroup and a test proxy. Do not attach to the root cgroup on a daily-driver machine.</div>
+      <aside class="notes">[3:00] This slide is a presenter runbook. Ideally have the environment prepared before the talk. Build from the repository root. Create a test cgroup v2 and move only the demo process into it. Attach the program to that cgroup. Generate one outbound TCP connection and show the eBPF event, accepted socket, correlation and proxy connection logs. The public README documents the workspace build commands. The current CLI proxy flag is parsed but not passed into the runtime; the default runtime config points at 127.0.0.1:2080. Confirm the local test proxy is available before demonstrating. Never attach to the root cgroup on a production or personal workstation.</aside>
+      <div class="slide-footer"><span>03 — PROXYJAIL</span><span>22 / 26</span></div>
+    </section>
+
+    <section data-transition="convex">
+      <div class="eyebrow">04 / Contribute</div>
+      <h2>There are useful contributions at <span class="accent">every layer.</span></h2>
+      <div class="grid2">
+        <div class="panel fragment fade-up"><h3 class="cyan">Linux / eBPF</h3><p>Kernel compatibility, IPv6 path, cgroup lifecycle, verifier-friendly code, test fixtures.</p></div>
+        <div class="panel fragment fade-up"><h3 class="violet">Rust runtime</h3><p>Correlation tests, bounded queues, cancellation, connection limits, async backend experiments.</p></div>
+        <div class="panel fragment fade-up"><h3 class="orange">Proxy protocols</h3><p>SOCKS5, better proxy configuration, chaining, authentication and failure handling.</p></div>
+        <div class="panel fragment fade-up"><h3 class="accent">Developer experience</h3><p>CLI run mode, PID/container/netns targeting, docs, demos and reproducible bug reports.</p></div>
+      </div>
+      <aside class="notes">[1:00] Contributors do not need to be experts in every layer. There are independent slices: kernel/eBPF work, Rust runtime correctness, proxy protocol support and CLI/documentation. Invite people to choose the layer they already know, and encourage small changes with tests instead of broad rewrites.</aside>
+      <div class="slide-footer"><span>04 — CONTRIBUTE</span><span>23 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">Good first contributions</div>
+      <h2>Concrete problems that would move the project forward.</h2>
+      <div class="grid2">
+        <div class="panel"><span class="tag lime">CORRECTNESS</span><h3>Correlation and timeouts</h3><p>Test both arrival orders, duplicates, expired entries and rapid connection churn.</p></div>
+        <div class="panel"><span class="tag lime">RELIABILITY</span><h3>Backpressure</h3><p>Bound pending events and queues; define what happens when limits are reached.</p></div>
+        <div class="panel"><span class="tag cyan">UX</span><h3>CLI process launch</h3><p>Implement <code>run</code> supervision, signal forwarding and child cleanup.</p></div>
+        <div class="panel"><span class="tag violet">COMPATIBILITY</span><h3>Target selection</h3><p>Implement PID / container / network namespace attachment safely.</p></div>
+      </div>
+      <aside class="notes">[1:30] These are concrete first contributions drawn from the existing TODOs and known limitations. The easiest meaningful contribution may be adding tests to the correlator or documenting a reproducible cgroup setup. Larger tasks include process launch, attachment target resolution, and queue backpressure. Encourage contributors to open an issue before making a large design change.</aside>
+      <div class="slide-footer"><span>04 — CONTRIBUTE</span><span>24 / 26</span></div>
+    </section>
+
+    <section data-transition="fade">
+      <div class="eyebrow">What makes a useful PR?</div>
+      <h2>Small diff. Clear behavior. <span class="accent">Reproducible evidence.</span></h2>
+      <div class="grid2">
+        <div class="panel">
+          <h3 class="accent">Include</h3>
+          <ul><li>What behavior changes and why</li><li>Reproducer or test coverage</li><li>Kernel version + distro</li><li>cgroup v2 and privilege context</li><li>Logs / expected vs actual</li></ul>
+        </div>
+        <div class="panel">
+          <h3 class="orange">Avoid</h3>
+          <ul><li>Unrelated refactors in feature PRs</li><li>Unbounded queues without policy</li><li>Assuming all kernels behave identically</li><li>Calling a prototype path production-ready</li></ul>
+        </div>
+      </div>
+      <div class="callout">A good issue report can be as valuable as code — especially for kernel-specific behavior.</div>
+      <aside class="notes">[1:30] Describe what makes a change reviewable. The kernel version and cgroup setup are especially important because eBPF attachment and behavior are environment-sensitive. Include logs and a minimal reproduction. Keep feature changes narrow and pair them with tests. For uncertain kernel behavior, separate observed facts from hypotheses.</aside>
+      <div class="slide-footer"><span>04 — CONTRIBUTE</span><span>25 / 26</span></div>
+    </section>
+
+    <section data-transition="zoom">
+      <div class="eyebrow">The invitation</div>
+      <h1>Let's make apps<br><span class="accent">proxyable.</span></h1>
+      <div class="grid2" style="align-items:center; margin-top:30px;">
+        <div>
+          <p class="quote">You don't need to know the whole stack.</p>
+          <p class="sub">Pick one layer. Reproduce one behavior. Improve one small piece.</p>
+          <p class="mt"><a href="https://github.com/erfanara/proxyjail" target="_blank" style="font-size:1.04em;font-weight:750;">github.com/erfanara/proxyjail ↗</a></p>
+          <div class="pillrow"><span class="pill good">ISSUES</span><span class="pill good">DISCUSS</span><span class="pill good">PULL REQUESTS</span></div>
+        </div>
+        <div class="panel center" style="padding:34px 20px;">
+          <div class="big-number">Q&amp;A</div>
+          <p>Questions · ideas · collaborators</p>
+          <p class="tiny">40 minutes</p>
+        </div>
+      </div>
+      <aside class="notes">[4:00] Close with the invitation and leave room for Q&A. Ask the audience which layer interests them: kernel/eBPF, Rust runtime, proxy protocols, or CLI experience. Point them to the GitHub repository. The aim is not just stars; it is contributors who can help turn a focused prototype into a reliable tool.</aside>
+      <div class="slide-footer"><span>PROXYJAIL · THANK YOU</span><span>26 / 26</span></div>
+    </section>
+
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/highlight/highlight.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/plugin/notes/notes.js"></script>
+<script>
+  Reveal.initialize({
+    hash: true,
+    slideNumber: false,
+    progress: true,
+    controls: true,
+    controlsTutorial: false,
+    transition: 'fade',
+    backgroundTransition: 'fade',
+    width: 1600,
+    height: 900,
+    margin: 0.045,
+    minScale: 0.2,
+    maxScale: 1.5,
+    keyboard: true,
+    overview: true,
+    center: false,
+    plugins: [ RevealHighlight, RevealNotes ]
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Proxyjail — Project Introduction</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reveal.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/theme/black.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/plugin/highlight/monokai.css">
+  <style>
+    :root {
+      --bg: #080d18;
+      --panel: #111a2b;
+      --panel2: #152238;
+      --line: #273750;
+      --text: #edf3fb;
+      --muted: #9aacc3;
+      --cyan: #55d6e8;
+      --blue: #79a8ff;
+      --violet: #b69cff;
+      --green: #83dfb1;
+      --amber: #ffc978;
+      --red: #ff8e9b;
+    }
+    .reveal { color: var(--text); font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 30px; }
+    .reveal .slides { text-align: left; }
+    .reveal .slides section { box-sizing: border-box; height: 100%; padding: 18px 34px 38px; }
+    .reveal h1, .reveal h2, .reveal h3, .reveal h4 { color: var(--text); text-transform: none; letter-spacing: -0.035em; font-weight: 720; }
+    .reveal h1 { font-size: 2.45em; line-height: 1.03; }
+    .reveal h2 { font-size: 1.62em; margin: 0 0 .45em; }
+    .reveal h3 { font-size: 1.03em; margin: 0 0 .35em; }
+    .reveal p, .reveal li { color: var(--muted); line-height: 1.38; }
+    .reveal p { margin: .35em 0; }
+    .reveal ul { margin: .3em 0 0 1.05em; }
+    .reveal li { margin: .2em 0; }
+    .reveal strong { color: var(--text); }
+    .reveal a { color: var(--cyan); }
+    .reveal code { color: #b9e8ff; background: #101a2b; border-radius: 6px; padding: .08em .28em; }
+    .reveal pre { width: 100%; margin: .35em 0; font-size: .50em; line-height: 1.3; box-shadow: none; }
+    .reveal pre code { max-height: 450px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: #0c1422; color: #e2ecf8; }
+    .reveal table { width: 100%; border-collapse: collapse; font-size: .62em; }
+    .reveal th { color: var(--text); background: #152238; font-weight: 700; }
+    .reveal td, .reveal th { padding: 13px 15px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .reveal td { color: var(--muted); }
+    .reveal .progress { color: var(--cyan); height: 3px; }
+    .reveal .controls { color: var(--cyan); }
+    .reveal .slide-number { color: var(--muted); background: transparent; font-size: 12px; right: 24px; bottom: 14px; }
+    .reveal .footer { position: absolute; bottom: 9px; left: 36px; right: 115px; display: flex; justify-content: space-between; color: #61758f; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+    .eyebrow { color: var(--cyan); font-size: .42em; letter-spacing: .19em; text-transform: uppercase; font-weight: 800; margin-bottom: 1.2em; }
+    .subtitle { color: var(--muted); font-size: .78em; max-width: 860px; line-height: 1.35; }
+    .accent { color: var(--cyan); }
+    .blue { color: var(--blue); }
+    .violet { color: var(--violet); }
+    .green { color: var(--green); }
+    .amber { color: var(--amber); }
+    .red { color: var(--red); }
+    .muted { color: var(--muted); }
+    .tiny { font-size: .48em !important; color: #8296b0 !important; }
+    .small { font-size: .68em !important; }
+    .micro { font-size: .4em !important; }
+    .label { display: inline-block; font-size: .42em; letter-spacing: .13em; text-transform: uppercase; padding: 6px 10px; border: 1px solid var(--line); border-radius: 100px; color: var(--muted); margin: 0 6px 7px 0; }
+    .label.cyan { color: var(--cyan); border-color: #286071; background: #0d2531; }
+    .label.green { color: var(--green); border-color: #285d4a; background: #0c251e; }
+    .label.amber { color: var(--amber); border-color: #68502b; background: #2a2115; }
+    .label.red { color: var(--red); border-color: #663543; background: #2a1720; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .card { background: linear-gradient(145deg, var(--panel), #0d1523); border: 1px solid var(--line); border-radius: 15px; padding: 20px 22px; min-height: 120px; }
+    .card h3 { font-size: .78em; color: var(--text); }
+    .card p, .card li { font-size: .58em; margin: .3em 0; }
+    .card .kicker { font-size: .38em; color: var(--cyan); letter-spacing: .13em; text-transform: uppercase; font-weight: 800; margin-bottom: 8px; }
+    .metric { font-size: 1.65em; color: var(--cyan); line-height: 1; font-weight: 800; letter-spacing: -.05em; }
+    .metric-caption { font-size: .48em; color: var(--muted); margin-top: 8px; }
+    .callout { border-left: 4px solid var(--cyan); padding: 12px 18px; background: #0e1b2b; border-radius: 0 10px 10px 0; color: #c6d4e5; font-size: .65em; }
+    .flow { display: flex; align-items: stretch; gap: 9px; width: 100%; }
+    .flow .node { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 105px; padding: 15px 13px; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); text-align: center; }
+    .flow .node b { color: var(--text); font-size: .6em; }
+    .flow .node span { color: var(--muted); font-size: .43em; margin-top: 7px; line-height: 1.25; }
+    .flow .arrow { color: var(--cyan); align-self: center; font-size: .9em; flex: 0 0 auto; }
+    .lane { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: center; margin: 14px 0; }
+    .lane .lane-name { color: var(--text); font-size: .55em; font-weight: 700; }
+    .lane .lane-track { min-height: 65px; border: 1px dashed #344762; border-radius: 10px; padding: 10px; display: flex; align-items: center; gap: 10px; }
+    .event { background: #15253b; border: 1px solid #3b587b; color: #cfe3ff; border-radius: 8px; padding: 9px 12px; font-size: .47em; text-align: center; }
+    .event.good { border-color: #2b7558; background: #10291f; color: #b7f4d8; }
+    .event.wait { border-color: #80622d; background: #2b2417; color: #ffdfa8; }
+    .tagline { color: #a7bdd4; font-size: .62em; margin-top: 1.4em; }
+    .cover-mark { display: inline-flex; gap: 10px; align-items: center; color: var(--cyan); font-size: .48em; letter-spacing: .2em; text-transform: uppercase; font-weight: 800; }
+    .mark { width: 31px; height: 31px; border: 2px solid var(--cyan); border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; font-size: 17px; transform: rotate(45deg); }
+    .mark span { transform: rotate(-45deg); }
+    .terminal { background: #060b13; border: 1px solid #24354e; border-radius: 12px; padding: 16px 19px; color: #b6d6c6; font: 500 .49em/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .terminal .prompt { color: var(--cyan); }
+    .terminal .comment { color: #6f879f; }
+    .check { color: var(--green); font-weight: 800; }
+    .cross { color: var(--red); font-weight: 800; }
+    .partial { color: var(--amber); font-weight: 800; }
+    .rust-badge { font-size: .5em; border: 1px solid #8a543e; color: #ffb28e; padding: 6px 11px; border-radius: 100px; display: inline-block; }
+    .go-badge { font-size: .5em; border: 1px solid #347a91; color: #8be1f7; padding: 6px 11px; border-radius: 100px; display: inline-block; }
+    .source-list { font-size: .48em; line-height: 1.65; }
+    .source-list a { color: #80dceb; text-decoration: none; }
+    .source-list li { margin: .35em 0; overflow-wrap: anywhere; }
+    .two-col-code { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .two-col-code pre { font-size: .45em; }
+    .centered { text-align: center !important; }
+    .right { text-align: right !important; }
+    .no-margin { margin: 0 !important; }
+    @media (max-width: 900px) {
+      .reveal { font-size: 22px; }
+      .reveal .slides section { padding: 12px 15px 32px; }
+      .grid4 { grid-template-columns: repeat(2, 1fr); }
+      .flow { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+<div class="reveal">
+<div class="slides">
+
+<section data-background-gradient="linear-gradient(130deg, #080d18 0%, #101d31 55%, #101628 100%)">
+  <div style="margin-top:5vh">
+    <div class="cover-mark"><span class="mark"><span>↗</span></span> Linux systems project</div>
+    <h1 style="margin-top:.65em">Proxy<span class="accent">jail</span></h1>
+    <p class="subtitle" style="font-size:.92em;max-width:820px">Transparent TCP interception with Linux eBPF — a Rust userspace runtime and a kernel-assisted redirect path.</p>
+    <div style="margin-top:2.2em">
+      <span class="label cyan">Rust</span><span class="label">Linux</span><span class="label">eBPF</span><span class="label">libbpf</span><span class="label">TCP proxying</span>
+    </div>
+    <p class="tagline">Project introduction · architecture · implementation status · Rust fundamentals</p>
+  </div>
+  <aside class="notes">Opening: Proxyjail explores a different interception layer from traditional proxychains. It is an engineering prototype, not a finished production proxy. The important story is how the kernel observation and userspace stream are joined.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">01 / The idea</div>
+  <h2>Proxying can start <span class="accent">below the application</span></h2>
+  <p class="subtitle">Instead of asking an application to speak proxy protocol, redirect selected TCP connects at the Linux cgroup layer and recover the original destination in userspace.</p>
+  <div style="margin-top:1.55em" class="flow">
+    <div class="node"><b>Target process</b><span>ordinary TCP connect()</span></div><div class="arrow">→</div>
+    <div class="node"><b>eBPF hooks</b><span>capture destination + redirect</span></div><div class="arrow">→</div>
+    <div class="node"><b>Local listener</b><span>accept redirected socket</span></div><div class="arrow">→</div>
+    <div class="node"><b>Upstream</b><span>direct or through a proxy</span></div>
+  </div>
+  <div class="callout" style="margin-top:1.4em">The hard part is not only redirecting a socket. It is correlating the accepted TCP stream with the kernel event that contains its original destination.</div>
+  <div class="footer"><span>Proxyjail</span><span>Project thesis</span></div>
+  <aside class="notes">Set the expectation: this is TCP interception, currently IPv4 and cgroup-scoped. The project uses kernel hooks to preserve information that would otherwise be lost after the redirect.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">02 / Purpose</div>
+  <h2>What is Proxyjail trying to achieve?</h2>
+  <div class="grid2">
+    <div class="card"><div class="kicker">Transparent capture</div><h3>No application-level proxy config</h3><p>Selected workloads keep using ordinary TCP sockets. The redirection happens underneath the application.</p></div>
+    <div class="card"><div class="kicker">Selective scope</div><h3>Attach to a cgroup</h3><p>Choose which workload is intercepted instead of changing the host's default route for every process.</p></div>
+    <div class="card"><div class="kicker">Destination recovery</div><h3>Preserve the original endpoint</h3><p>Keep the original destination while the socket is redirected to a local listener.</p></div>
+    <div class="card"><div class="kicker">Transport relay</div><h3>Forward the byte stream</h3><p>Connect directly or use an HTTP <code>CONNECT</code> upstream, then relay traffic in both directions.</p></div>
+  </div>
+  <p class="tiny" style="margin-top:1em">Current implementation scope: IPv4 TCP. This is not yet a general-purpose VPN or all-protocol traffic tunnel.</p>
+  <div class="footer"><span>Proxyjail</span><span>Purpose</span></div>
+  <aside class="notes">Describe the purpose in terms of control and scope. cgroup attachment makes the target boundary explicit. Do not imply support for UDP, IPv6 or arbitrary protocols; those are not listed as implemented.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">03 / Project perspective</div>
+  <h2>A different interception boundary</h2>
+  <div class="grid2">
+    <div class="card">
+      <div class="kicker">Library-level interposition</div>
+      <h3>Proxychains-style model</h3>
+      <p>Intercept selected networking calls in dynamically linked processes, typically through loader/library interposition.</p>
+      <p class="tiny">Depends on the application and its runtime/linking path.</p>
+    </div>
+    <div class="card" style="border-color:#286071;background:linear-gradient(145deg,#102334,#0d1523)">
+      <div class="kicker">Kernel-assisted redirection</div>
+      <h3>Proxyjail model</h3>
+      <p>Attach eBPF programs to cgroup networking hooks and redirect eligible outgoing TCP connects.</p>
+      <p class="tiny">Depends on Linux kernel features, cgroup attachment and privileges.</p>
+    </div>
+  </div>
+  <div class="callout" style="margin-top:1.15em">The goal is not “proxychains but faster”. It is to explore a different control point, with different coverage, operational requirements and failure modes.</div>
+  <div class="footer"><span>Proxyjail</span><span>Design perspective</span></div>
+  <aside class="notes">Avoid saying eBPF intercepts absolutely everything. This implementation attaches to cgroup hooks and handles IPv4 TCP. It is a different mechanism, not a universal replacement for every use case of LD_PRELOAD tools.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">04 / Architecture</div>
+  <h2>Four cooperating pieces</h2>
+  <div class="grid2" style="grid-template-columns:1fr 1fr;gap:14px">
+    <div class="card"><div class="kicker">01 · Kernel program</div><h3>C + eBPF</h3><p>Redirects connects, stores socket metadata, emits events through a ring buffer, and exposes the original peer via <code>getpeername</code>.</p></div>
+    <div class="card"><div class="kicker">02 · Loader / event producer</div><h3>Rust + libbpf-rs</h3><p>Loads the generated skeleton, attaches programs to a cgroup, polls the ring buffer and decodes events.</p></div>
+    <div class="card"><div class="kicker">03 · Runtime core</div><h3>Rust</h3><p>Correlates eBPF events with accepted sockets, manages pending entries and dispatches matched connections.</p></div>
+    <div class="card"><div class="kicker">04 · CLI</div><h3>Rust + clap</h3><p>Exposes <code>run</code>, <code>attach</code> and <code>daemon</code> command surfaces; only the cgroup attach path is implemented end-to-end today.</p></div>
+  </div>
+  <div class="footer"><span>Proxyjail</span><span>Workspace structure</span></div>
+  <aside class="notes">Important correction: the kernel eBPF source in the repository is C, not Rust. Rust is the userspace language. The workspace is split into proxyjail-core, proxyjail-ebpf, proxyjail-runtime and proxyjail-cli.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">05 / Packet and event path</div>
+  <h2>What happens during one connect?</h2>
+  <div class="flow" style="margin-top:1em">
+    <div class="node"><b>1 · connect4</b><span>read original dst</span></div><div class="arrow">→</div>
+    <div class="node"><b>2 · socket storage</b><span>save original dst + pid/tgid</span></div><div class="arrow">→</div>
+    <div class="node"><b>3 · redirect</b><span>rewrite target to local listener</span></div>
+  </div>
+  <div class="flow" style="margin-top:1em">
+    <div class="node"><b>4 · sockops</b><span>observe allocated client endpoint</span></div><div class="arrow">→</div>
+    <div class="node"><b>5 · ring buffer</b><span>publish event to userspace</span></div><div class="arrow">→</div>
+    <div class="node"><b>6 · correlate</b><span>match event with accepted socket</span></div>
+  </div>
+  <div class="callout" style="margin-top:1.25em">The event carries three key pieces of context: <code>pid_tgid</code>, the client endpoint seen by the local listener, and the original destination.</div>
+  <div class="footer"><span>Proxyjail</span><span>Connection lifecycle</span></div>
+  <aside class="notes">connect4 stores the original IPv4 address and port in BPF socket storage, then changes the connect target. sockops fires after TCP has allocated the source port, so it can emit the endpoint that matches the listener's peer_addr. getpeername4 restores the original peer for callers that ask for it.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">06 / The tricky part</div>
+  <h2>Two observations. No guaranteed arrival order.</h2>
+  <p class="subtitle">The local TCP accept and the eBPF ring-buffer event are asynchronous. Either one may reach the coordinator first.</p>
+  <div style="margin-top:1em">
+    <div class="lane"><div class="lane-name">Accepted socket</div><div class="lane-track"><div class="event wait">TCP stream accepted</div><div class="event">peer_addr = key</div><div class="event good">wait in correlator</div></div></div>
+    <div class="lane"><div class="lane-name">eBPF event</div><div class="lane-track"><div class="event">ring-buffer event</div><div class="event">client endpoint = key</div><div class="event good">wait in correlator</div></div></div>
+    <div class="centered" style="font-size:.8em;color:var(--cyan);margin:.35em 0">↓ match by client SocketAddr ↓</div>
+    <div class="card centered" style="min-height:0;padding:16px;border-color:#2b7558;background:#10261f"><h3 class="green no-margin">MatchedConnection</h3><p class="small no-margin">original destination + accepted TcpStream → connect upstream → relay</p></div>
+  </div>
+  <p class="tiny" style="margin-top:.9em">Unmatched entries expire after <code>pending_timeout</code>; duplicate observations are detected and dropped.</p>
+  <div class="footer"><span>Proxyjail</span><span>Correlation problem</span></div>
+  <aside class="notes">This is a central design problem. Correlator is generic over the stream type and keyed by the exact peer endpoint that the local listener observes. Expiration prevents an unmatched event or stream from remaining forever.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">07 / After the match</div>
+  <h2>From accepted socket to upstream stream</h2>
+  <div class="grid2">
+    <div class="card">
+      <div class="kicker">Upstream selection</div>
+      <h3>Direct or proxy-mediated</h3>
+      <p><strong>Direct:</strong> open a TCP connection to the preserved original destination.</p>
+      <p><strong>HTTP proxy:</strong> establish a <code>CONNECT host:port</code> tunnel; optional Basic authentication exists in the runtime implementation.</p>
+    </div>
+    <div class="card">
+      <div class="kicker">Byte relay</div>
+      <h3>Bidirectional copy</h3>
+      <p>Copy client → upstream and upstream → client concurrently. Propagate half-close with <code>Shutdown::Write</code>.</p>
+      <p class="tiny">Current blocking relay uses OS threads; README records two OS threads per active proxied connection.</p>
+    </div>
+  </div>
+  <div class="callout" style="margin-top:1em"><strong>Implementation caveat:</strong> the CLI accepts <code>--proxy</code>, but those values are not yet wired into runtime configuration. Proxy chaining currently uses only the first configured proxy.</div>
+  <div class="footer"><span>Proxyjail</span><span>Transport runtime</span></div>
+  <aside class="notes">Distinguish runtime capability from end-to-end CLI configuration. The HTTP CONNECT and Basic auth logic is present, but attach.rs currently ignores the proxy vector when constructing StdRuntimeConfig. This is a good concrete example of a vertical slice that still needs integration work.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">08 / Implementation status</div>
+  <h2>How far along is it?</h2>
+  <div class="grid3">
+    <div class="card"><div class="kicker green">Implemented</div><h3>Kernel path</h3><p>cgroup/connect4 redirect</p><p>Original-destination storage</p><p>sockops ring-buffer events</p><p>cgroup/getpeername4</p></div>
+    <div class="card"><div class="kicker green">Implemented</div><h3>Userspace path</h3><p>Event/socket correlation</p><p>Timeout cleanup + duplicate handling</p><p>Blocking TCP relay</p><p>Direct + HTTP CONNECT paths</p></div>
+    <div class="card"><div class="kicker amber">Partial / planned</div><h3>Product surface</h3><p>Only cgroup attach is wired end-to-end</p><p>CLI run/daemon are placeholders</p><p>Proxy args not connected</p><p>More attach targets remain TODO</p></div>
+  </div>
+  <p class="tiny" style="margin-top:1em">Status based on the repository README and current source files; not a claim of production readiness.</p>
+  <div class="footer"><span>Proxyjail</span><span>Scope check</span></div>
+  <aside class="notes">Describe the scope honestly: an end-to-end cgroup interception path exists, while productization, lifecycle management, protocol breadth and overload control remain incomplete.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">09 / Honest limitations</div>
+  <h2>What is not solved yet?</h2>
+  <div class="grid2">
+    <div class="card"><h3 class="red">Coverage limits</h3><p>IPv4 TCP only today</p><p>No SOCKS5 or UDP path</p><p>Attachment currently targets cgroups</p></div>
+    <div class="card"><h3 class="amber">Lifecycle gaps</h3><p>No child-process launch/supervision in <code>run</code></p><p>No completed daemon/watch-label mode</p><p>No graceful stop for the eBPF poll loop / workers</p></div>
+    <div class="card"><h3 class="amber">Backpressure gaps</h3><p>Internal std <code>mpsc::channel</code> is unbounded</p><p>Pending entries need explicit limits</p><p>Overload behavior is not defined</p></div>
+    <div class="card"><h3 class="red">Operational edge cases</h3><p>Ring-buffer reservation can fail; that event is lost</p><p>Two OS threads per active proxied connection</p><p>Needs Linux cgroup + eBPF privileges and build support</p></div>
+  </div>
+  <div class="footer"><span>Proxyjail</span><span>Known gaps</span></div>
+  <aside class="notes">Be open about this. The C BPF program notes that a full ring buffer can lose an event; the runtime uses an unbounded channel and the README calls for limits. Production hardening starts with overload and cancellation semantics.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">10 / Language choice</div>
+  <h2>Why Rust for the userspace side?</h2>
+  <div class="grid2">
+    <div class="card"><div class="kicker">Control without a GC</div><h3>Predictable resource ownership</h3><p>Streams, file descriptors, buffers and worker lifetimes are explicit. Ownership is checked at compile time.</p></div>
+    <div class="card"><div class="kicker">Systems-level fit</div><h3>Low-level control</h3><p>Strong types for socket addresses, byte order, errors and event payloads; direct access to OS APIs.</p></div>
+    <div class="card"><div class="kicker">Concurrency model</div><h3>Make sharing visible</h3><p>Moves, borrowing, channels and <code>Send</code>/<code>Sync</code> constraints make cross-thread ownership explicit.</p></div>
+    <div class="card"><div class="kicker">Project structure</div><h3>Modular workspace</h3><p>Separate core logic, eBPF loader, runtime and CLI crates; the core correlator can be tested independently.</p></div>
+  </div>
+  <div class="callout" style="margin-top:1em"><strong>Important:</strong> the eBPF program in this repository is C, compiled through <code>libbpf-cargo</code>. Rust is used for loading, event decoding, coordination, networking and the CLI.</div>
+  <div class="footer"><span>Proxyjail</span><span>Why Rust?</span></div>
+  <aside class="notes">Avoid claiming the eBPF code is Rust. The current kernel program is C. Rust was selected for the userspace systems tool where ownership and resource lifetimes matter. The language choice is a tradeoff, not a universal win.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">11 / Rust vs Go</div>
+  <h2>Different strengths for systems tooling</h2>
+  <table>
+    <thead><tr><th>Dimension</th><th><span class="rust-badge">Rust</span></th><th><span class="go-badge">Go</span></th></tr></thead>
+    <tbody>
+      <tr><td>Memory model</td><td>Ownership + borrowing; no tracing GC in the standard runtime</td><td>Managed memory with a garbage collector</td></tr>
+      <tr><td>Concurrency</td><td>Threads, channels, async runtimes; ownership rules constrain sharing</td><td>Goroutines + channels are especially ergonomic for concurrent services</td></tr>
+      <tr><td>eBPF userspace</td><td><code>libbpf-rs</code> wraps libbpf; good fit for a Rust-centered workspace</td><td><code>cilium/ebpf</code> is a mature pure-Go loading/management option</td></tr>
+      <tr><td>Learning curve</td><td>Higher upfront cost: ownership, lifetimes, traits, compiler feedback</td><td>Usually faster onboarding and simpler language surface</td></tr>
+      <tr><td>Best fit</td><td>Fine-grained control, resource-sensitive systems components</td><td>Fast iteration, operational agents and network services</td></tr>
+    </tbody>
+  </table>
+  <p class="tiny" style="margin-top:.9em">Either language can drive a C eBPF program. For this repository, the kernel program remains C regardless of the userspace language.</p>
+  <div class="footer"><span>Proxyjail</span><span>Rust vs Go</span></div>
+  <aside class="notes">A Go implementation would be viable: cilium/ebpf provides loading, attaching and ring-buffer APIs, and supports compiling C eBPF programs with bpf2go. Rust's tradeoff is lower-level control and compile-time ownership at the cost of a steeper learning curve.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">12 / Rust fundamentals</div>
+  <h2>Ownership: one value, one owner</h2>
+  <div class="grid2">
+    <div>
+      <p class="subtitle">Rust tracks who is responsible for a value. Moving a value transfers that responsibility; when its owner goes out of scope, the value is dropped.</p>
+      <div class="callout" style="margin-top:1em">In Proxyjail, an accepted <code>TcpStream</code> moves into the correlator, then into a matched connection, then into the worker that relays it.</div>
+    </div>
+    <div>
+      <pre><code class="language-rust">let event = EbpfEvent { /* ... */ };
+
+// Ownership moves into the channel.
+tx.send(event)?;
+
+// `event` is no longer usable here.</code></pre>
+      <pre><code class="language-rust">let stream = TcpStream::connect(addr)?;
+// Move stream into another thread.
+thread::spawn(move || {
+    handle_connection(stream);
+});</code></pre>
+    </div>
+  </div>
+  <div class="footer"><span>Rust fundamentals</span><span>Ownership</span></div>
+  <aside class="notes">The move keyword captures ownership into the spawned thread. It prevents the worker from borrowing a stack value that may disappear when the caller returns. This often feels strict at first, but it makes resource handoff explicit.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">13 / Rust fundamentals</div>
+  <h2>Borrowing: use a value without taking it</h2>
+  <div class="grid2">
+    <div class="card"><div class="kicker">Shared borrow</div><h3><code>&amp;T</code></h3><p>Read access. Multiple shared borrows can coexist, provided the owner remains valid.</p><pre><code class="language-rust">fn log_event(event: &amp;EbpfEvent) {
+    println!("{:?}", event);
+}</code></pre></div>
+    <div class="card"><div class="kicker">Mutable borrow</div><h3><code>&amp;mut T</code></h3><p>Exclusive mutable access. No competing borrows while the mutable borrow is active.</p><pre><code class="language-rust">fn on_event(
+    &amp;mut self,
+    event: EbpfEvent,
+) -&gt; CorrelationOutcome&lt;C&gt; {
+    // update pending state
+}</code></pre></div>
+  </div>
+  <p class="subtitle" style="margin-top:1em">The correlator uses <code>&amp;mut self</code> because it updates its pending map while processing each observation.</p>
+  <div class="footer"><span>Rust fundamentals</span><span>Borrowing</span></div>
+  <aside class="notes">Borrowing is not the same as copying. The function can inspect an event without consuming it. Mutable borrowing communicates exclusive mutation access and prevents data races in safe Rust.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">14 / Rust fundamentals</div>
+  <h2>Enums make state explicit</h2>
+  <div class="grid2">
+    <div>
+      <pre><code class="language-rust">pub enum CorrelationOutcome&lt;C&gt; {
+    Pending {
+        key: SocketAddr,
+        side: PendingSide,
+    },
+    Matched(MatchedConnection&lt;C&gt;),
+    Duplicate {
+        key: SocketAddr,
+        side: PendingSide,
+    },
+}</code></pre>
+    </div>
+    <div>
+      <pre><code class="language-rust">match outcome {
+    CorrelationOutcome::Pending { .. } =&gt; {
+        // wait for the other half
+    }
+    CorrelationOutcome::Matched(m) =&gt; {
+        dispatch(m, config)?;
+    }
+    CorrelationOutcome::Duplicate { .. } =&gt; {
+        // drop duplicate
+    }
+}</code></pre>
+    </div>
+  </div>
+  <div class="callout" style="margin-top:.8em">A match forces the code to deal with each meaningful state. This is a useful way to model network state machines without stringly typed status flags.</div>
+  <div class="footer"><span>Rust fundamentals</span><span>Enums + pattern matching</span></div>
+  <aside class="notes">This is directly from the project design. A connection is pending, matched, or a duplicate. Rust enums and match make those outcomes explicit and make it harder to forget one branch.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">15 / Rust fundamentals</div>
+  <h2>Generics let the core stay reusable</h2>
+  <div class="grid2">
+    <div>
+      <pre><code class="language-rust">pub struct Correlator&lt;C&gt; {
+    pending: HashMap&lt;SocketAddr, Pending&lt;C&gt;&gt;,
+}
+
+impl&lt;C&gt; Correlator&lt;C&gt; {
+    pub fn on_connection(
+        &amp;mut self,
+        stream: C,
+        peer: SocketAddr,
+    ) -&gt; CorrelationOutcome&lt;C&gt; {
+        // correlate stream + event
+    }
+}</code></pre>
+    </div>
+    <div>
+      <div class="card"><div class="kicker">Production runtime</div><h3><code>Correlator&lt;TcpStream&gt;</code></h3><p>The actual accepted socket type used by the TCP runtime.</p></div>
+      <div class="card" style="margin-top:12px"><div class="kicker">Unit tests</div><h3><code>Correlator&lt;&amp;str&gt;</code></h3><p>Tests use simple values to verify ordering, matching and duplicate behavior without real sockets.</p></div>
+    </div>
+  </div>
+  <p class="tiny" style="margin-top:.7em">The core correlation algorithm does not need to know how the connection is implemented.</p>
+  <div class="footer"><span>Rust fundamentals</span><span>Generics</span></div>
+  <aside class="notes">This is one of the cleanest architecture choices in the codebase. Correlator is generic over C, so tests can use a lightweight stand-in while the runtime uses TcpStream. The core stays independent of networking details.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">16 / Rust fundamentals</div>
+  <h2><code>Result</code>, <code>Option</code> and <code>?</code></h2>
+  <div class="grid3">
+    <div class="card"><div class="kicker">Result&lt;T, E&gt;</div><h3>Operation may fail</h3><p>Examples: bind a socket, open a cgroup, attach a BPF program, connect upstream.</p></div>
+    <div class="card"><div class="kicker">Option&lt;T&gt;</div><h3>Value may be absent</h3><p>Examples: parse an event only if the byte slice has the expected fields; lookup may return no item.</p></div>
+    <div class="card"><div class="kicker">? operator</div><h3>Propagate errors</h3><p>Return early on an error and keep the success path readable.</p></div>
+  </div>
+  <pre style="margin-top:1em"><code class="language-rust">let listener = TcpListener::bind(config.listen_addr)?;
+let local_addr = listener.local_addr()?;
+println!("Proxy listener ready on {local_addr}");</code></pre>
+  <p class="tiny">In the eBPF decoder, <code>Option&lt;EbpfEvent&gt;</code> represents a malformed or incomplete ring-buffer payload.</p>
+  <div class="footer"><span>Rust fundamentals</span><span>Error handling</span></div>
+  <aside class="notes">Result communicates expected failure explicitly. Option communicates absence without null. The question mark operator is syntax for returning an error from the current function when the result is Err.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">17 / Rust fundamentals</div>
+  <h2>Threads and channels connect the runtime</h2>
+  <div class="flow" style="margin-top:1.3em">
+    <div class="node"><b>Accept thread</b><span>listener → accepted socket</span></div><div class="arrow">↘</div>
+    <div class="node" style="border-color:#286071"><b>mpsc channel</b><span>RuntimeMessage</span></div><div class="arrow">←</div>
+    <div class="node"><b>eBPF event thread</b><span>ring buffer → EbpfEvent</span></div>
+  </div>
+  <div class="centered" style="font-size:.75em;color:var(--cyan);margin:.7em 0">↓</div>
+  <div class="card centered" style="min-height:0"><h3>Coordinator</h3><p class="small">receives events · correlates · dispatches matched connections</p></div>
+  <pre style="margin-top:1em"><code class="language-rust">let (message_tx, message_rx) = mpsc::channel();
+let accept_thread = thread::Builder::new()
+    .name("proxy-accept".into())
+    .spawn(move || listener::accept_loop(listener, tx, stopping))?;
+
+coordinator::run(&config, message_rx)?;</code></pre>
+  <p class="tiny">Current tradeoff: standard <code>mpsc::channel</code> is unbounded. Queue limits and overload behavior are still required.</p>
+  <div class="footer"><span>Rust fundamentals</span><span>Concurrency</span></div>
+  <aside class="notes">The architecture uses dedicated standard-library threads: a listener, an eBPF event forwarder, and a coordinator. Keep the unbounded channel caveat visible; this is a key production-hardening item.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">18 / Code tour</div>
+  <h2>Where to read the project</h2>
+  <div class="grid2">
+    <div class="card"><h3><code>proxyjail-core</code></h3><p>Event types and <code>Correlator&lt;C&gt;</code>. Best place to understand the matching algorithm.</p></div>
+    <div class="card"><h3><code>proxyjail-ebpf</code></h3><p>libbpf loader, ring-buffer poller and generated skeleton. BPF C source lives under <code>bpf/</code>.</p></div>
+    <div class="card"><h3><code>proxyjail-runtime</code></h3><p>Listener, event forwarding, coordinator, proxy connector and bidirectional relay.</p></div>
+    <div class="card"><h3><code>proxyjail-cli</code></h3><p>Command parsing and attachment targets. A useful place to see what is implemented versus stubbed.</p></div>
+  </div>
+  <div class="footer"><span>Proxyjail</span><span>Repository tour</span></div>
+  <aside class="notes">Suggested walkthrough order: core event and correlator, BPF C source and libbpf loader, runtime coordinator and relay, then attach CLI. This order follows the data path rather than the folder listing.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">19 / Demo</div>
+  <h2>Build and inspect</h2>
+  <div class="grid2">
+    <div>
+      <div class="terminal"><span class="comment"># Validate the workspace</span><br><span class="prompt">$</span> cargo check --workspace<br><br><span class="comment"># Build with the eBPF feature enabled</span><br><span class="prompt">$</span> cargo build --features ebpf<br><br><span class="comment"># Attach to a cgroup v2 path</span><br><span class="prompt">$</span> sudo ./target/debug/proxyjail-cli attach \\\n&nbsp;&nbsp;--cgroup /sys/fs/cgroup/my-workload</div>
+    </div>
+    <div class="card"><div class="kicker">Demo prerequisites</div><h3>Linux + cgroup v2 + BPF support</h3><p>Use a disposable test workload and a dedicated cgroup. The eBPF-enabled build needs the libbpf toolchain and generated skeleton build step.</p><p class="tiny">Without the eBPF feature, the TCP runtime can be compiled/tested, but no intercepted connections are correlated or proxied.</p></div>
+  </div>
+  <p class="tiny" style="margin-top:.9em">The CLI proxy arguments are not wired into runtime config yet; this demo focuses on cgroup attach and the current interception path.</p>
+  <div class="footer"><span>Proxyjail</span><span>Demo path</span></div>
+  <aside class="notes">Run only in a controlled Linux environment with the required privileges and kernel support. Do not demo on a machine where redirecting the selected cgroup's outbound TCP could disrupt important traffic. The exact BPF toolchain setup depends on distro and kernel headers.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">20 / Roadmap</div>
+  <h2>From working path to usable tool</h2>
+  <div class="grid3">
+    <div class="card"><div class="kicker red">First · reliability</div><h3>Bound the system</h3><p>Bounded channels</p><p>Pending-item limits</p><p>Explicit overload policy</p><p>Graceful cancellation + shutdown</p></div>
+    <div class="card"><div class="kicker amber">Next · product surface</div><h3>Complete lifecycle</h3><p>Wire proxy configuration</p><p>Process launch/supervision</p><p>PID / container / netns attach</p><p>Daemon + label-based capture</p></div>
+    <div class="card"><div class="kicker green">Later · capability</div><h3>Expand protocols</h3><p>Proxy chain semantics</p><p>SOCKS5 support</p><p>UDP path</p><p>Alternative runtime backend</p></div>
+  </div>
+  <div class="footer"><span>Proxyjail</span><span>Roadmap</span></div>
+  <aside class="notes">Reliability comes before protocol breadth. A bounded and cancellable runtime should be the next milestone; adding more attachment modes or protocols before defining overload behavior makes the system harder to reason about.</aside>
+</section>
+
+<section data-background-gradient="linear-gradient(130deg, #080d18 0%, #10253a 65%, #111629 100%)">
+  <div class="eyebrow">21 / Takeaways</div>
+  <h2>What Proxyjail has demonstrated</h2>
+  <div class="grid2">
+    <div class="card"><div class="metric">01</div><h3>Kernel-level redirect</h3><p>cgroup eBPF can redirect eligible TCP connects while preserving original destination metadata.</p></div>
+    <div class="card"><div class="metric">02</div><h3>Event correlation</h3><p>Matching asynchronous kernel events to accepted sockets is a core runtime problem.</p></div>
+    <div class="card"><div class="metric">03</div><h3>Rust systems design</h3><p>Ownership, enums, generics and channels map directly to the architecture.</p></div>
+    <div class="card"><div class="metric">04</div><h3>Prototype, not production</h3><p>The end-to-end cgroup TCP path exists; lifecycle, backpressure and protocol coverage remain.</p></div>
+  </div>
+  <p style="margin-top:1em;font-size:.92em;color:var(--text)">Questions?</p>
+  <p class="tiny"><a href="https://github.com/erfanara/proxyjail">github.com/erfanara/proxyjail</a></p>
+  <div class="footer"><span>Proxyjail</span><span>Q&amp;A</span></div>
+  <aside class="notes">Close on the engineering lesson: transparent interception is not only a redirect hook. The system needs a reliable control plane, exact socket correlation, lifecycle management and defined failure semantics.</aside>
+</section>
+
+<section>
+  <div class="eyebrow">Appendix / Sources</div>
+  <h2>Repository and references</h2>
+  <ul class="source-list">
+    <li><a href="https://github.com/erfanara/proxyjail">Proxyjail repository — README, feature status and current behavior</a></li>
+    <li><a href="https://raw.githubusercontent.com/erfanara/proxyjail/main/crates/proxyjail-ebpf/bpf/redirect_cgroup.bpf.c">BPF program — cgroup/connect4, sockops, getpeername4</a></li>
+    <li><a href="https://raw.githubusercontent.com/erfanara/proxyjail/main/crates/proxyjail-core/src/correlator.rs">Core correlator — pending/matched/duplicate states and expiry</a></li>
+    <li><a href="https://raw.githubusercontent.com/erfanara/proxyjail/main/crates/proxyjail-runtime/src/std_runtime/coordinator.rs">Runtime coordinator — event/socket matching</a></li>
+    <li><a href="https://raw.githubusercontent.com/erfanara/proxyjail/main/crates/proxyjail-runtime/src/std_runtime/relay.rs">TCP relay — bidirectional stream copy</a></li>
+    <li><a href="https://doc.rust-lang.org/stable/book/ch04-01-what-is-ownership.html">The Rust Book — ownership</a></li>
+    <li><a href="https://github.com/cilium/ebpf">Cilium eBPF Go library — alternative Go userspace stack</a></li>
+    <li><a href="https://revealjs.com/">Reveal.js — presentation framework</a></li>
+  </ul>
+  <p class="tiny" style="margin-top:1em">Project status reviewed from the public <code>main</code> branch on 22 December 2026.</p>
+  <div class="footer"><span>Proxyjail</span><span>References</span></div>
+  <aside class="notes">The repository links point to source files so an audience can follow the architecture after the talk. Verify the main branch before presenting if the code changes between now and the presentation date.</aside>
+</section>
+
+</div>
+</div>
+<script type="module">
+  import Reveal from 'https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reveal.mjs';
+  import RevealHighlight from 'https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/plugin/highlight.mjs';
+  import RevealNotes from 'https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/plugin/notes.mjs';
+
+  const deck = new Reveal({
+    hash: true,
+    progress: true,
+    controls: true,
+    slideNumber: 'c/t',
+    center: false,
+    transition: 'slide',
+    backgroundTransition: 'fade',
+    width: 1280,
+    height: 720,
+    margin: 0.04,
+    minScale: 0.2,
+    maxScale: 1.4,
+    plugins: [RevealHighlight, RevealNotes]
+  });
+  deck.initialize();
+</script>
+</body>
+</html>
