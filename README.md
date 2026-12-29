@@ -1,12 +1,16 @@
 <div align="center">
 
-# proxyjail
+# ProxyJail
 
-**Transparent, eBPF-powered proxy jail for Linux processes and containers.**
+**Transparent, eBPF-powered proxyfier for Linux processes and containers.**
 
-Redirect outgoing TCP connections to a local HTTP `CONNECT` proxy — no app changes, no `LD_PRELOAD`.
+Redirect outgoing connections to a proxy — no app changes.
 
 [How it works](#how-it-works) · [Build](#build) · [Usage](#usage) · [Status](#status) · [Docs](docs/structure.md)
+
+<img src="docs/aizen.jpg" alt="proxyjail banner" width="100%">
+
+<sub><i>“No matter what may happen… As long as you walk by my side… There shall be no enemy that can stand before us.”</i> — Sōsuke Aizen</sub>
 
 </div>
 
