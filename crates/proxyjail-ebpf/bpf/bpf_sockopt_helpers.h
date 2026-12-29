@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 
-#include <sys/socket.h>
+#include <asm/socket.h>
 #include <bpf/bpf_helpers.h>
 
 int get_set_sk_priority(void *ctx)
