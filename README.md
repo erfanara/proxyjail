@@ -4,7 +4,7 @@
 
 **Transparent, eBPF-powered proxyfier for Linux processes and containers.**
 
-Redirect outgoing connections to a proxy — no app changes.
+Redirect outgoing connections to a proxy on the fly — no app changes.
 
 [How it works](#how-it-works) · [Build](#build) · [Usage](#usage) · [Status](#status) · [Docs](docs/structure.md)
 
