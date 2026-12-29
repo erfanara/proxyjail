@@ -25,7 +25,7 @@ Most apps let you configure a proxy. The rest don't. `proxyjail` enforces it at 
 
 ```mermaid
 flowchart LR
-    A[App / Container] -->|connect&#40;real_host&#41;| B[eBPF cgroup/connect4]
+    A[App / Container] -->|connect to real host| B[eBPF cgroup/connect4]
     B -->|redirect| C[Local proxy listener]
     B -.->|ring buffer event| D[Correlator]
     D -->|match client tuple| C
