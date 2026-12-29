@@ -1,19 +1,27 @@
 
 // SPDX-License-Identifier: GPL-2.0
 
-#include <string.h>
-#include <stdbool.h>
-
 #include <linux/bpf.h>
 #include <linux/in.h>
-#include <linux/in6.h>
-#include <sys/socket.h>
 
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_endian.h>
 
 #include "bpf_sockopt_helpers.h"
 #include "event.h"
+
+/*
+ * Socket ABI constants normally provided by <sys/socket.h>. Keep the BPF
+ * object independent of libc headers: clang's BPF target does not expose
+ * the architecture macros those headers expect on multiarch distros.
+ */
+#ifndef AF_INET
+#define AF_INET 2
+#endif
+
+#ifndef SOCK_STREAM
+#define SOCK_STREAM 1
+#endif
 
 char _license[] SEC("license") = "GPL";
 

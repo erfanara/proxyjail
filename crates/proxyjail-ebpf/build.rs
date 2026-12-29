@@ -41,8 +41,8 @@ fn main() {
     let mut builder = SkeletonBuilder::new();
     builder.source("bpf/redirect_cgroup.bpf.c");
 
-    // Debian/Ubuntu keep libc headers in a multiarch directory that clang does
-    // not search by default when targeting BPF.
+    // Debian/Ubuntu keep architecture-specific system headers in a multiarch
+    // directory that clang does not search by default when targeting BPF.
     if let Some(include_dir) = multiarch_include_dir() {
         let mut include_arg = OsString::from("-I");
         include_arg.push(include_dir);
