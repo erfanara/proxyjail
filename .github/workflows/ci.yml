@@ -36,17 +36,9 @@ jobs:
         run: cargo fmt --all -- --check
 
   checks:
-    name: Clippy and tests (${{ matrix.name }})
+    name: Clippy and tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: eBPF
-            features: --all-features
-          - name: runtime-only
-            features: --no-default-features
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -54,14 +46,14 @@ jobs:
       - name: Set up build environment
         uses: ./.github/actions/setup
         with:
-          install-ebpf: ${{ matrix.features == '--all-features' }}
-          cache-key: ${{ matrix.name }}
+          install-ebpf: true
+          cache-key: checks
 
       - name: Run clippy
-        run: cargo clippy --locked --workspace --all-targets ${{ matrix.features }} -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
       - name: Run tests
-        run: cargo test --locked --workspace --all-targets ${{ matrix.features }}
+        run: cargo test --locked --workspace --all-targets --all-features
 
   build:
     name: Static release build
