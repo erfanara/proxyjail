@@ -1,0 +1,193 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  verify:
+    name: Verify tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up build environment
+        uses: ./.github/actions/setup
+        with:
+          cache-key: release-verify
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Verify tag version and ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="$(
+            cargo metadata --locked --no-deps --format-version 1 \
+              | jq -r '.packages[] | select(.name == "proxyjail-cli") | .version'
+          )"
+          if [[ "$tag" != "v${version}" ]]; then
+            echo "::error::Tag ${tag} does not match workspace version ${version} (expected v${version})"
+            exit 1
+          fi
+
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "::error::Tag ${tag} points to a commit that is not an ancestor of main"
+            exit 1
+          fi
+
+  build:
+    name: Build and test (${{ matrix.target }})
+    needs: verify
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Static musl binaries run on any Linux distro regardless of glibc.
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+            run-tests: true
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+            run-tests: false
+    env:
+      BINARY: proxyjail-cli
+      TARGET: ${{ matrix.target }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up build environment
+        uses: ./.github/actions/setup
+        with:
+          target: ${{ matrix.target }}
+          install-ebpf: true
+          install-musl: true
+          cache-key: release-${{ matrix.target }}
+
+      - name: Run release tests
+        if: matrix.run-tests
+        run: cargo test --locked --release --target "$TARGET" --workspace --all-features --all-targets
+
+      - name: Build static release binary
+        run: cargo build --locked --release --target "$TARGET" -p proxyjail-cli --bin proxyjail-cli
+
+      - name: Smoke test and verify static linking
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary="target/${TARGET}/release/${BINARY}"
+          "$binary" --version
+          "$binary" --help >/dev/null
+          if readelf -d "$binary" 2>/dev/null | grep -q '(NEEDED)'; then
+            readelf -d "$binary"
+            echo "::error::Release binary is dynamically linked"
+            exit 1
+          fi
+          if readelf -l "$binary" | grep -q INTERP; then
+            echo "::error::Release binary requires a dynamic interpreter"
+            exit 1
+          fi
+          file "$binary"
+
+      - name: Package release
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          stage="dist/stage"
+          archive="dist/${BINARY}-${TARGET}.tar.gz"
+          mkdir -p "$stage"
+          cp "target/${TARGET}/release/${BINARY}" "$stage/"
+          cp README.md LICENSE "$stage/"
+          tar --sort=name \
+            --mtime="@${SOURCE_DATE_EPOCH}" \
+            --owner=0 --group=0 --numeric-owner \
+            -C "$stage" -cf - \
+            "${BINARY}" README.md LICENSE | gzip -9n > "$archive"
+          (cd dist && sha256sum "${BINARY}-${TARGET}.tar.gz" > "${BINARY}-${TARGET}.tar.gz.sha256")
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: dist/*.tar.gz
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: proxyjail-cli-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish ${{ github.ref_name }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist
+          pattern: proxyjail-cli-*
+          merge-multiple: true
+
+      - name: Verify checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c ./*.sha256
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(dist/*.tar.gz dist/*.sha256)
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]]; then
+              echo "::error::Release ${TAG} already exists and is not a draft"
+              exit 1
+            fi
+          else
+            gh release create "$TAG" --draft --title "$TAG" --generate-notes --verify-tag
+          fi
+
+          gh release upload "$TAG" "${assets[@]}" --clobber
+          gh release edit "$TAG" --draft=false
