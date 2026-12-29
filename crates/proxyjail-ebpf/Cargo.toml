@@ -6,10 +6,10 @@ edition = "2024"
 [features]
 default = []
 # Enable the libbpf loader after placing the generated redirect skeleton at
-libbpf = ["dep:anyhow", "dep:libbpf-rs"]
+libbpf = ["dep:anyhow", "dep:libbpf-rs", "dep:proxyjail-core"]
 
 [dependencies]
-proxyjail-core = { path = "../proxyjail-core" }
+proxyjail-core = { path = "../proxyjail-core", optional = true }
 anyhow = { version = "1", optional = true }
 libbpf-rs = { version = "0.27.2", optional = true }
 
