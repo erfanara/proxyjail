@@ -2,6 +2,9 @@
 
 # ProxyJail
 
+[![CI](https://github.com/erfanara/proxyjail/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/erfanara/proxyjail/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+
 **Transparent, eBPF-powered proxyfier for Linux processes and containers.**
 
 Redirect outgoing connections to a proxy on the fly — no app changes.
@@ -52,6 +55,8 @@ cargo build -p proxyjail-cli --release
 
 Without eBPF (`cargo build -p proxyjail-cli --no-default-features`), the CLI starts the TCP runtime with no event producer — useful for testing the runtime only.
 
+Prebuilt release binaries are statically linked against musl, so they do not depend on the host glibc version.
+
 ## Usage
 
 ```bash
@@ -89,3 +94,7 @@ Planned:
 | `proxyjail-cli` | `clap` CLI (`proxyjail-cli`) |
 
 See [`docs/`](docs/) for architecture notes, decisions, and plans.
+
+## License
+
+ProxyJail is licensed under the GNU General Public License v3.0 or later. See [`LICENSE`](LICENSE) for the full text.
