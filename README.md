@@ -55,7 +55,7 @@ cargo build -p proxyjail-cli --release
 
 Without eBPF (`cargo build -p proxyjail-cli --no-default-features`), the CLI starts the TCP runtime with no event producer — useful for testing the runtime only.
 
-Prebuilt release binaries are statically linked against musl, so they do not depend on the host glibc version.
+Prebuilt release binaries are statically linked against musl, so they do not depend on the host glibc version. Building a static musl release additionally requires `musl-tools`, `make`, `autoconf`, `automake`, `libtool`, `gettext`, `autopoint`, `flex`, `bison`, and `gawk` for the vendored libelf/libbpf sources.
 
 ## Usage
 
