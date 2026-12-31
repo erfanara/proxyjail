@@ -6,68 +6,31 @@ inputs:
     description: Rust toolchain version to install (keep in sync with rust-toolchain.toml).
     required: false
     default: "1.100.1"
-  target:
-    description: Optional Rust target triple to install and configure.
-    required: false
-    default: ""
   install-ebpf:
     description: Whether to install clang/libbpf build dependencies.
     required: false
     default: "false"
-  install-musl:
-    description: Whether to install musl and autotools for vendored static C libraries.
-    required: false
-    default: "false"
   cache-key:
-    description: Extra key used to separate Cargo caches between jobs and feature sets.
+    description: Extra key used to separate Cargo caches between jobs.
     required: false
     default: "default"
 
 runs:
   using: composite
   steps:
-    - name: Install eBPF and musl build dependencies
-      if: inputs.install-ebpf == 'true' || inputs.install-musl == 'true'
+    - name: Install eBPF build dependencies
+      if: inputs.install-ebpf == 'true'
       shell: bash
-      env:
-        INSTALL_EBPF: ${{ inputs.install-ebpf }}
-        INSTALL_MUSL: ${{ inputs.install-musl }}
       run: |
         set -euo pipefail
-        packages=()
-        if [[ "$INSTALL_EBPF" == "true" ]]; then
-          packages+=(clang gcc libc6-dev libelf-dev zlib1g-dev pkg-config)
-        fi
-        if [[ "$INSTALL_MUSL" == "true" ]]; then
-          packages+=(
-            musl-tools build-essential make autoconf automake libtool
-            gettext autopoint flex bison gawk
-          )
-        fi
         sudo apt-get update
-        sudo apt-get install -y "${packages[@]}"
+        sudo apt-get install -y clang gcc libc6-dev libelf-dev zlib1g-dev pkg-config
 
     - name: Set up Rust
       uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       with:
         toolchain: ${{ inputs.toolchain }}
-        targets: ${{ inputs.target }}
         components: clippy,rustfmt
-
-    - name: Configure musl toolchain
-      if: endsWith(inputs.target, '-musl')
-      shell: bash
-      env:
-        TARGET: ${{ inputs.target }}
-      run: |
-        set -euo pipefail
-        target_key="${TARGET//-/_}"
-        cargo_key="${target_key^^}"
-        {
-          echo "CC_${target_key}=musl-gcc"
-          echo "AR_${target_key}=ar"
-          echo "CARGO_TARGET_${cargo_key}_LINKER=musl-gcc"
-        } >> "$GITHUB_ENV"
 
     - name: Cache Rust artifacts
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2

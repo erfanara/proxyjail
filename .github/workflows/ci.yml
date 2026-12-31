@@ -56,14 +56,13 @@ jobs:
         run: cargo test --locked --workspace --all-targets --all-features
 
   build:
-    name: Static release build
+    name: Release build
     # PRs already compile with clippy/tests; only publish snapshots from main.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       BINARY: proxyjail-cli
-      TARGET: x86_64-unknown-linux-musl
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -71,36 +70,21 @@ jobs:
       - name: Set up build environment
         uses: ./.github/actions/setup
         with:
-          target: ${{ env.TARGET }}
           install-ebpf: true
-          install-musl: true
           cache-key: release-build
 
-      - name: Build static release binary
-        run: cargo build --locked --release --target "$TARGET" -p proxyjail-cli --bin proxyjail-cli
+      - name: Build release binary
+        run: cargo build --locked --release -p proxyjail-cli --bin proxyjail-cli
 
-      - name: Smoke test and verify static linking
-        shell: bash
+      - name: Smoke test
         run: |
-          set -euo pipefail
-          binary="target/${TARGET}/release/${BINARY}"
-          "$binary" --version
-          "$binary" --help >/dev/null
-          if readelf -d "$binary" 2>/dev/null | grep -q '(NEEDED)'; then
-            readelf -d "$binary"
-            echo "::error::Release binary is dynamically linked"
-            exit 1
-          fi
-          if readelf -l "$binary" | grep -q INTERP; then
-            echo "::error::Release binary requires a dynamic interpreter"
-            exit 1
-          fi
-          file "$binary"
+          "target/release/${BINARY}" --version
+          "target/release/${BINARY}" --help >/dev/null
 
       - name: Upload release artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: proxyjail-cli-x86_64-unknown-linux-musl
-          path: target/${{ env.TARGET }}/release/${{ env.BINARY }}
+          name: proxyjail-cli-x86_64-unknown-linux-gnu
+          path: target/release/${{ env.BINARY }}
           if-no-files-found: error
           retention-days: 7

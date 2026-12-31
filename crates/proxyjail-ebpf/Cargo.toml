@@ -14,9 +14,5 @@ proxyjail-core = { path = "../proxyjail-core", optional = true }
 anyhow = { version = "1", optional = true }
 libbpf-rs = { version = "0.27.2", optional = true }
 
-# Musl release builds must not dynamically link libelf or zlib.
-[target.'cfg(target_env = "musl")'.dependencies]
-libbpf-rs = { version = "0.27.2", optional = true, features = ["vendored"] }
-
 [build-dependencies]
 libbpf-cargo = "0.27.2"
