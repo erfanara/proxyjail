@@ -56,28 +56,17 @@ jobs:
           fi
 
   build:
-    name: Build and test (${{ matrix.target }})
+    name: Build and test
     needs: verify
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
       attestations: write
       id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Static musl binaries run on any Linux distro regardless of glibc.
-          - target: x86_64-unknown-linux-musl
-            runner: ubuntu-latest
-            run-tests: true
-          - target: aarch64-unknown-linux-musl
-            runner: ubuntu-24.04-arm
-            run-tests: false
     env:
       BINARY: proxyjail-cli
-      TARGET: ${{ matrix.target }}
+      TARGET: x86_64-unknown-linux-gnu
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,35 +74,19 @@ jobs:
       - name: Set up build environment
         uses: ./.github/actions/setup
         with:
-          target: ${{ matrix.target }}
           install-ebpf: true
-          install-musl: true
-          cache-key: release-${{ matrix.target }}
+          cache-key: release
 
       - name: Run release tests
-        if: matrix.run-tests
-        run: cargo test --locked --release --target "$TARGET" --workspace --all-features --all-targets
+        run: cargo test --locked --release --workspace --all-features --all-targets
 
-      - name: Build static release binary
-        run: cargo build --locked --release --target "$TARGET" -p proxyjail-cli --bin proxyjail-cli
+      - name: Build release binary
+        run: cargo build --locked --release -p proxyjail-cli --bin proxyjail-cli
 
-      - name: Smoke test and verify static linking
-        shell: bash
+      - name: Smoke test
         run: |
-          set -euo pipefail
-          binary="target/${TARGET}/release/${BINARY}"
-          "$binary" --version
-          "$binary" --help >/dev/null
-          if readelf -d "$binary" 2>/dev/null | grep -q '(NEEDED)'; then
-            readelf -d "$binary"
-            echo "::error::Release binary is dynamically linked"
-            exit 1
-          fi
-          if readelf -l "$binary" | grep -q INTERP; then
-            echo "::error::Release binary requires a dynamic interpreter"
-            exit 1
-          fi
-          file "$binary"
+          "target/release/${BINARY}" --version
+          "target/release/${BINARY}" --help >/dev/null
 
       - name: Package release
         shell: bash
@@ -123,7 +96,7 @@ jobs:
           stage="dist/stage"
           archive="dist/${BINARY}-${TARGET}.tar.gz"
           mkdir -p "$stage"
-          cp "target/${TARGET}/release/${BINARY}" "$stage/"
+          cp "target/release/${BINARY}" "$stage/"
           cp README.md LICENSE "$stage/"
           tar --sort=name \
             --mtime="@${SOURCE_DATE_EPOCH}" \
@@ -140,7 +113,7 @@ jobs:
       - name: Upload release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: proxyjail-cli-${{ matrix.target }}
+          name: proxyjail-cli-${{ env.TARGET }}
           path: |
             dist/*.tar.gz
             dist/*.sha256
