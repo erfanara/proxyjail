@@ -14,7 +14,7 @@ semver_check = false
 name = "proxyjail-cli"
 git_tag_enable = true
 git_release_enable = true
-git_release_name = "proxyjail"
+git_release_name = "proxyjail-v{{ version }}"
 changelog_update = true
 changelog_include = [
     "proxyjail-core",
