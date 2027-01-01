@@ -121,7 +121,7 @@ jobs:
 
   release-plz-release:
     name: Release
-    needs: [fmt, checks]
+    needs: [fmt, checks, build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -141,8 +141,28 @@ jobs:
           cache-key: release-plz
 
       - name: Run release-plz release
+        id: release-plz
         uses: release-plz/action@657f8e1af14ddd2a742c9aa156dcf4074329f273 # v0.5.150
         with:
           command: release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download release binary
+        if: steps.release-plz.outputs.releases_created == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: proxyjail-cli-x86_64-unknown-linux-gnu
+          path: dist
+
+      - name: Upload binary to release
+        if: steps.release-plz.outputs.releases_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASES: ${{ steps.release-plz.outputs.releases }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$(jq -r '.[] | select(.package_name == "proxyjail-cli") | .tag' <<< "$RELEASES")"
+          gh release upload "$tag" dist/proxyjail-cli --clobber
