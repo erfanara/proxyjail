@@ -457,7 +457,7 @@ dependencies = [
 
 [[package]]
 name = "proxyjail-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "proxyjail-core",
@@ -467,11 +467,11 @@ dependencies = [
 
 [[package]]
 name = "proxyjail-core"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "proxyjail-ebpf"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "libbpf-cargo",
@@ -481,7 +481,7 @@ dependencies = [
 
 [[package]]
 name = "proxyjail-runtime"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proxyjail-core",
 ]
