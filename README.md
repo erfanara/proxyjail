@@ -9,9 +9,9 @@
 
 Redirect outgoing connections to a proxy on the fly — no app changes.
 
-[How it works](#how-it-works) · [Build](#build) · [Usage](#usage) · [Status](#status) · [Docs](docs/structure.md)
+[How it works](#how-it-works) · [Build](#build) · [Usage](#usage) · [Status](#status) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md)
 
-<img src="docs/aizen.jpg" alt="proxyjail banner" width="100%">
+<img src="docs/assets/aizen.jpg" alt="proxyjail banner" width="100%">
 
 <sub><i>“No matter what may happen… As long as you walk by my side… There shall be no enemy that can stand before us.”</i> — Sōsuke Aizen</sub>
 
@@ -66,23 +66,21 @@ sudo target/release/proxyjail-cli attach --cgroup /sys/fs/cgroup/<path>
 
 The listener binds to `127.0.0.1` on an ephemeral port and prints the bound address; the eBPF redirect target is configured to match it.
 
-Subcommands: `attach`, `run`, `daemon`. But Currently Only `attach --cgroup` works.
+Subcommands: `attach`, `run`, `daemon`. Currently only `attach --cgroup` is
+functional; see [`apps/proxyjail-cli/README.md`](apps/proxyjail-cli/README.md)
+for the current flag status.
 
 ## Status
 
-Early-stage, active experiment. What works:
+Early-stage, active experiment.
 
-- Currently only cgroup attach mode via ebpf is supported.
-- HTTP proxy
+- **Works now:** `attach --cgroup` via eBPF, local listener, HTTP `CONNECT`
+  proxy, and TCP relay.
+- **Planned:** more attach targets (`--pid`, `--container`, `--netns`), proxy
+  chaining/SOCKS5/UDP/IPv6, `run`/`daemon`, config and logging, and a
+  Kubernetes operator.
 
-Planned:
-
-- Other attach modes: pid, container, network namespace, ...
-- Proxy chaining, SOCKS5, UDP, IPv6
-- CLI `run` process launch/supervision, `daemon` mode
-- `attach` targets: `--pid`, `--container`, `--netns`
-- Config file loading, graceful cancellation, queue limits
-- kubernetes operator
+See [`docs/roadmap.md`](docs/roadmap.md) for the full list.
 
 ## Project layout
 
@@ -93,7 +91,8 @@ Planned:
 | `proxyjail-runtime` | Listener, coordinator, proxy client, TCP relay |
 | `proxyjail-cli` | `clap` CLI (`proxyjail-cli`) |
 
-See [`docs/`](docs/) for architecture notes, decisions, and plans.
+See [`docs/`](docs/) for [architecture](docs/architecture.md),
+[decisions](docs/decisions.md), and the [roadmap](docs/roadmap.md).
 
 ## License
 
