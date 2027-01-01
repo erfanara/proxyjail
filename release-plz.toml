@@ -1,0 +1,3 @@
+[workspace]
+# Use git tags instead of crates.io; this project is not published there.
+git_only = true
