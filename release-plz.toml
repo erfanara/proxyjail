@@ -1,3 +1,23 @@
 [workspace]
 # Use git tags instead of crates.io; this project is not published there.
 git_only = true
+# All crates share the workspace version, so use a single v<version> tag.
+git_tag_name = "v{{ version }}"
+# Analyze every crate for changes, but only proxyjail-cli creates a git
+# tag/release. Internal crates inherit the workspace version.
+git_tag_enable = false
+git_release_enable = false
+changelog_update = false
+semver_check = false
+
+[[package]]
+name = "proxyjail-cli"
+git_tag_enable = true
+git_release_enable = true
+git_release_name = "proxyjail"
+changelog_update = true
+changelog_include = [
+    "proxyjail-core",
+    "proxyjail-ebpf",
+    "proxyjail-runtime",
+]
